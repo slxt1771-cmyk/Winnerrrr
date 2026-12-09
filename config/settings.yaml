@@ -1,0 +1,14 @@
+# Operational settings only. Strategy RULES live in code + PREREGISTRATION.md, not here.
+universe:
+  live: ["BTC/USD", "ETH/USD"]
+  shadow: ["SOL/USD"]
+variants: ["daily", "4h"]
+backtest:
+  initial_equity_usd: 1000
+  # UNVERIFIED placeholder until checked against Alpaca's asset endpoint (see DECISIONS.md D-006)
+  min_order_notional_usd: 1.0
+paths:
+  data_dir: data
+  state_dir: state
+  reports_dir: research/output
+timezone_display: America/Denver

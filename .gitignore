@@ -1,0 +1,12 @@
+# secrets
+.env
+# runtime state (halt flag, SQLite DB)
+state/
+# raw downloaded market data (hashes are committed in data/MANIFEST.json)
+data/*.csv.gz
+# python
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+.venv/
