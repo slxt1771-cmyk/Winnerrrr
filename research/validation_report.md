@@ -1,0 +1,61 @@
+# Validation report: Strategy v1.0 (pre-holdout)
+
+- **Run date:** 2026-12-09
+- **Rules:** PREREGISTRATION.md v1.0 (frozen at commit `0545189`)
+- **Data:** Coinbase Exchange 1h candles, aggregated by our code. Data cut at 2024-12-31: **the holdout has not been opened.**
+- **Evaluation start:** 2017-05-12 (first day both BTC and ETH have 360 days of history)
+- **Raw outputs:** `research/output/results_pre_holdout.json`, `robustness_daily.json`, `robustness_4h.json`
+- **Status:** A1–A3 **pass**. A4 (holdout) is **pending**.
+
+## Provisional inputs (results will be re-run when these are measured)
+- **Half-spread** is assumed to be 0.10% per side. The spread logger has not run yet. Alpaca's BTC/USD hourly volume looked very thin in a spot check, so this assumption may be optimistic.
+- **Alpaca fees** (0.25% taker) are as stated in RESEARCH.md. They have not been verified against Alpaca's fee page.
+- **Base cost:** 0.40% per side, taker assumed on every fill.
+
+## Headline: BTC/ETH 50/50 portfolio, daily variant, net of costs
+
+| Window | Cost | CAGR | Sharpe | Max DD | Sub-model trades/yr | Fee drag (% of gross) | Avg exposure |
+|---|---|---|---|---|---|---|---|
+| Calibration 2017-05 → 2020 | 1× (0.40%) | 33% | 2.16 | −9% | 36 | 2% | 12% |
+| Walk-forward 2021–2024 | 1× | 15% | 1.02 | −16% | 44 | 7% | 19% |
+| Walk-forward 2021–2024 | **2× (0.80%)** | **14%** | **0.95** | −18% | 44 | 14% | 19% |
+| Full pre-holdout | 1× | 23% | 1.54 | −16% | 40 | 5% | 15% |
+| Full pre-holdout | 3× (1.20%) | 21% | 1.43 | −20% | 40 | 14% | 15% |
+| Buy-and-hold 50/50 | none | 66% | 1.04 | **−88%** | — | — | 100% |
+
+## Acceptance criteria (prereg §7)
+
+| Criterion | Value | Result |
+|---|---|---|
+| A1: walk-forward Sharpe at 2× ≥ 0.5 | 0.95 | **pass** |
+| A2: DSR ≥ 0.95 (N = 2) | 0.9999 | **pass** |
+| ↳ sensitivity, N = 10 / N = 50 | 0.997 / 0.978 | still > 0.95 |
+| A3: calibration Sharpe at 1× > 0 | 2.16 | **pass** |
+| A4: holdout Sharpe at 1× > 0 | — | **pending** (holdout locked) |
+| 4h replaces daily | WF gap at 2× = +0.01 (needs ≥ 0.20) | **no**: daily stays the only live candidate |
+
+## Flags
+
+| Flag | Daily | 4h |
+|---|---|---|
+| Bootstrap 95th-pct max DD (full length) | −24.3% (inside the 25% kill switch, but close) | −24.0% |
+| P(DD > 25%) over the full ~7.6-year path | 4.3% | — |
+| Bootstrap 95th-pct max DD (6 months) | −11.8% | — |
+| Days with a ≥ 5% daily loss (kill-switch trips) | 1 in 7.6 yrs | 0 |
+| Fragile robustness config | none: Sharpe 1.47–1.55 across all 15 configs | none |
+| PBO | 0.44 | **0.50 (flag)** |
+
+## Reading the results (skeptical)
+
+1. **The edge is mostly drawdown control, not return.** The strategy made 23% a year against 66% for buy-and-hold, with average exposure of only 15%. Its value is a 16% max drawdown instead of 88%. If you judge it by "did it beat holding BTC", it loses badly in this sample. That framing matters for how you present it later.
+2. **Performance decays over time.** Sharpe was 2.16 in 2017–2020 and 1.02 in 2021–2024. The early window includes the 2017 parabolic run, which is ideal for trend-following. The walk-forward number is the honest planning figure, and the live expectation should be lower still: RESEARCH.md cites a median 73% Sharpe drop from backtest to live.
+3. **Costs barely matter at this turnover.** Tripling costs from 0.40% to 1.20% per side only takes Sharpe from 1.54 to 1.43. Turnover is about 2.2× equity per year. That is the point of slow trend-following, and it is the opposite of what a high-turnover sweep would find.
+4. **PBO near 0.5 is uninformative here, not alarming.** All 15 robustness configurations have Sharpe between 1.47 and 1.55. When configurations are near-identical, which one is "best" in-sample is a coin flip, so PBO sits at ~0.5. That is evidence of *insensitivity* to parameters, which is good. PBO becomes meaningful on a grid with real dispersion, such as the proposed large sweep.
+5. **The 25% kill switch sits right at the bootstrap 95th-percentile drawdown.** Over a 7–8-year life there is roughly a 1-in-25 chance it trips in normal operation. Over 6 months the 95th-percentile drawdown is about 12%, so the kill switch is very unlikely to trip during the live test.
+6. **The 5% daily-loss switch is not a nuisance after all.** It tripped once in 7.6 years. My earlier worry (DECISIONS.md D-001) assumed full exposure. Actual average exposure is about 15%, so a crash day costs much less.
+7. **Not yet modelled:** the minimum order size (placeholder $1) and the real spread. At $500–$2,000 of equity with 15% average exposure, the average BTC position is about $40–$150. Small rebalance orders could sit near Alpaca's minimum.
+
+## Next steps
+1. Spread logger for ≥ 7 days, then re-run with the measured half-spread (mechanical, prereg §5).
+2. Verify Alpaca fees and the minimum order size; log the results in DECISIONS.md.
+3. Open the holdout **once** (`python -m research.backtest --open-holdout`), ideally after steps 1–2, so the one look uses final costs.

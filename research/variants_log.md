@@ -4,6 +4,6 @@ Every rule set backtested, including discarded ones. The count of entries marked
 
 | # | Date | Variant | Status | Counts toward N |
 |---|---|---|---|---|
-| 1 | 2026-12-09 | Trend ensemble v1.0, daily bars | registered | [counts] |
-| 2 | 2026-12-09 | Trend ensemble v1.0, 4h bars (same lookbacks in days) | registered | [counts] |
+| 1 | 2026-12-09 | Trend ensemble v1.0, daily bars | pre-holdout: A1–A3 pass | [counts] |
+| 2 | 2026-12-09 | Trend ensemble v1.0, 4h bars (same lookbacks in days) | pre-holdout: does not beat daily | [counts] |
 | — | 2026-12-09 | Robustness grid: lookbacks ×0.8/×1.2, vol target 15/20/30/35% | diagnostic | no (see prereg §9) |
