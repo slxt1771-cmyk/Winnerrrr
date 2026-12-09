@@ -24,3 +24,9 @@ The plan defines live failure criteria (§4.8) but no Phase 2 pass/fail bar. I p
 
 ## D-007 (2026-12-09): Alpaca's own crypto venue looks thin
 Alpaca BTC/USD 1h bars for 2026-12-01 show 14–42 trades and < 0.2 BTC of volume per hour. Spreads and maker-fill rates on Alpaca may be worse than the research assumed. The spread logger (Phase 1) has to measure this before any live money goes in.
+
+## D-008 (2026-12-09): Volume-aware fill model (owner request), reported next to the pre-registered model
+- **Price impact:** walk Alpaca's own order book. The spread logger records the cost of $100–$50k market orders every minute. The backtest uses the p75 per asset and side, and a 2× stress version.
+- **Participation cap:** at most 1% of **Coinbase** USD volume in the hour after each bar close; the remainder carries to the next bar. Alpaca's own prints are not used for the cap. Its market makers hedge elsewhere, so its prints (about 0.2 BTC/hour) hugely understate the liquidity behind its quotes (about $167k within 10 bps of mid on BTC in a live snapshot).
+- This is a cost-model diagnostic, not a strategy change: no new variant and no DSR impact. The pre-registered flat cost model stays the acceptance basis.
+- **Limitation:** today's book is applied to all history (2017's books were thinner). The participation cap does use each period's historical volume.

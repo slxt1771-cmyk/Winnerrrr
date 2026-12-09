@@ -47,3 +47,32 @@ def test_min_notional_skips():
     ch = pd.DataFrame({"A": [True] * 3}, index=idx)
     r = engine.simulate(closes, tgt, ch, {"A": 1.0}, 0.0, pd.Timedelta(days=1), idx[0], equity0=1000, min_notional=1.0)
     assert len(r.fills) == 0 and r.skipped_small == 3
+
+
+def test_participation_cap_carries_remainder():
+    idx, closes = _frames(6)
+    tgt = pd.DataFrame({"A": [1.0] * 6}, index=idx)
+    ch = pd.DataFrame({"A": [True] + [False] * 5}, index=idx)
+    vol = pd.DataFrame({"A": [10_000.0] * 6}, index=idx)   # cap = 1% -> $100 per bar
+    r = engine.simulate(closes, tgt, ch, {"A": 1.0}, 0.0, pd.Timedelta(days=1), idx[0], equity0=1000,
+                        apply_caps=False, exec_volume_usd=vol, max_participation=0.01)
+    assert (r.fills["notional"].abs() <= 100 + 1e-9).all()
+    assert len(r.fills) == 6 and r.capped_fills == 6        # keeps buying every bar
+    assert abs(r.weights["A"].iloc[-1] - 0.6) < 1e-9
+
+
+def test_slippage_fn_charged():
+    idx, closes = _frames(3)
+    tgt = pd.DataFrame({"A": [1.0] * 3}, index=idx)
+    ch = pd.DataFrame({"A": [True, False, False]}, index=idx)
+    r = engine.simulate(closes, tgt, ch, {"A": 1.0}, 0.0, pd.Timedelta(days=1), idx[0], equity0=1000,
+                        apply_caps=False, slippage_fn=lambda a, s, n: 0.001)
+    assert abs(r.total_costs - r.fills["notional"].abs().sum() * 0.001) < 1e-9
+
+
+def test_slippage_curve_monotone_and_extrapolates():
+    from research.liquidity import SlippageCurve
+    c = SlippageCurve([100, 1000, 50000], [5.0, 4.0, 20.0])   # dip is smoothed to non-decreasing
+    assert c(50) == c(100) == 5e-4
+    assert c(1000) >= c(100)
+    assert abs(c(200000) - 20e-4 * 2) < 1e-12               # sqrt(4) x
