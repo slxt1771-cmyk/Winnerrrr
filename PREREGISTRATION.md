@@ -2,7 +2,7 @@
 
 - **Version:** v1.0
 - **Date written:** 2026-12-09 (UTC)
-- **Frozen at commit:** _(filled in by the commit after this file is first committed; see git log)_
+- **Frozen at commit:** `0545189badc4f298d0369dbaa994c79b812c5f45`
 - **Status:** written and committed **before** any price data was downloaded for evaluation.
 
 Rules here are binding. Any change gets a new version (v1.1, ...) with a dated reason in the change log at the bottom. v1.0 is never edited silently. Only two things may change in v1.0 after this commit: the header's commit hash, and the provisional spread value in §5, which is replaced by the mechanical rule stated there.
