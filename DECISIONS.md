@@ -30,3 +30,7 @@ Alpaca BTC/USD 1h bars for 2026-12-01 show 14–42 trades and < 0.2 BTC of volum
 - **Participation cap:** at most 1% of **Coinbase** USD volume in the hour after each bar close; the remainder carries to the next bar. Alpaca's own prints are not used for the cap. Its market makers hedge elsewhere, so its prints (about 0.2 BTC/hour) hugely understate the liquidity behind its quotes (about $167k within 10 bps of mid on BTC in a live snapshot).
 - This is a cost-model diagnostic, not a strategy change: no new variant and no DSR impact. The pre-registered flat cost model stays the acceptance basis.
 - **Limitation:** today's book is applied to all history (2017's books were thinner). The participation cap does use each period's historical volume.
+
+## D-009 (2026-12-09): Coinbase vs Alpaca cross-check
+- BTC and ETH daily closes agree closely: median difference 1.4–1.8 bps, 99th percentile < 14 bps, daily-return correlation 0.9998. The worst day for both was 2023-05-07 (~1.7%). The Coinbase history is a valid stand-in for Alpaca on BTC/ETH.
+- **SOL on Alpaca is unreliable:** 418 of 2,167 days had no trades at all, and closes were up to 90% away from Coinbase (around 2024-03-31). Return correlation is only 0.25. SOL stays paper-only. If the shadow is ever evaluated on Alpaca, its paper results need their own sanity checks on prices.

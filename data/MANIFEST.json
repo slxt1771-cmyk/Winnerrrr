@@ -1,0 +1,39 @@
+{
+  "_generated_utc": "2026-12-09 22:32:16.071007+00:00",
+  "alpaca_BTC-USD_1h.csv.gz": {
+    "first": "2021-01-01 06:00:00+00:00",
+    "last": "2026-12-09 21:00:00+00:00",
+    "rows": 52034,
+    "sha256": "bd9b9ab9cb24306222cf72538bfb6a13ac117051ece5cb1970d1cbbf8a1f9955"
+  },
+  "alpaca_ETH-USD_1h.csv.gz": {
+    "first": "2021-01-01 06:00:00+00:00",
+    "last": "2026-12-09 21:00:00+00:00",
+    "rows": 52032,
+    "sha256": "465d1e3f4127d1f9c6b192e59ed4d408c2ce84dfdf58bfce8a93307ef94e82ef"
+  },
+  "alpaca_SOL-USD_1h.csv.gz": {
+    "first": "2021-01-01 06:00:00+00:00",
+    "last": "2026-12-09 21:00:00+00:00",
+    "rows": 41952,
+    "sha256": "d08d0a97c17977d7b9e89f37ad4f1767ba7cf9481f7d12380a68a14238b8b293"
+  },
+  "coinbase_BTC-USD_1h.csv.gz": {
+    "first": "2015-07-20 00:00:00+00:00",
+    "last": "2026-12-09 21:00:00+00:00",
+    "rows": 99862,
+    "sha256": "7c37d255cf2ab9bf3ab067c15f61d0851b0494f3e255bad2c16285a5adbf993b"
+  },
+  "coinbase_ETH-USD_1h.csv.gz": {
+    "first": "2016-05-18 00:00:00+00:00",
+    "last": "2026-12-09 21:00:00+00:00",
+    "rows": 92590,
+    "sha256": "16987a892e22ac9fbe1632f100533fbd5fb069165fafeabdcabb59f2b9cea874"
+  },
+  "coinbase_SOL-USD_1h.csv.gz": {
+    "first": "2021-06-01 00:00:00+00:00",
+    "last": "2026-12-09 21:00:00+00:00",
+    "rows": 48430,
+    "sha256": "ee8bfb8485f9fd41f41e5325bd759e11d81a763ae6e1b5002e52f5adf7bda858"
+  }
+}
