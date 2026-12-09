@@ -1,0 +1,49 @@
+"""Portfolio simulator: rebalance rules, costs, caps."""
+import numpy as np
+import pandas as pd
+
+from research import engine
+
+
+def _frames(n=10, price=100.0):
+    idx = pd.date_range("2020-01-01", periods=n, freq="D", tz="UTC")
+    closes = pd.DataFrame({"A": np.full(n, price)}, index=idx)
+    return idx, closes
+
+
+def test_needs_trade_rules():
+    assert engine.needs_trade(0.5, 0.0, changed=True)
+    assert not engine.needs_trade(0.5, 0.45, changed=False)      # 10% drift
+    assert engine.needs_trade(0.5, 0.39, changed=False)          # 22% drift
+    assert engine.needs_trade(0.0, 0.1, changed=False)
+    assert not engine.needs_trade(0.0, 0.0, changed=False)
+
+
+def test_costs_charged_per_side():
+    idx, closes = _frames()
+    tgt = pd.DataFrame({"A": [1.0] * 5 + [0.0] * 5}, index=idx)
+    ch = pd.DataFrame({"A": [True] + [False] * 4 + [True] + [False] * 4}, index=idx)
+    r = engine.simulate(closes, tgt, ch, {"A": 1.0}, 0.01, pd.Timedelta(days=1), idx[0], equity0=1000, apply_caps=False)
+    assert abs(r.weights["A"].iloc[0] - 1.0) < 1e-12   # post-fee weight hits target, no leverage
+    # buy 1000 notional -> fee ~10, sell ~990 -> fee ~9.9 ; flat price so equity drops by fees only
+    assert len(r.fills) == 2
+    assert abs(r.equity.iloc[-1] - (1000 - r.total_costs)) < 1e-9
+    assert 19 < r.total_costs < 20.1
+
+
+def test_portfolio_caps():
+    idx = pd.date_range("2020-01-01", periods=3, freq="D", tz="UTC")
+    closes = pd.DataFrame({"A": [1.0] * 3, "B": [1.0] * 3}, index=idx)
+    tgt = pd.DataFrame({"A": [1.0] * 3, "B": [1.0] * 3}, index=idx)
+    ch = pd.DataFrame({"A": [True] * 3, "B": [True] * 3}, index=idx)
+    r = engine.simulate(closes, tgt, ch, {"A": 0.9, "B": 0.9}, 0.0, pd.Timedelta(days=1), idx[0])
+    assert (r.weights.max() <= 0.6 + 1e-9).all()
+    assert (r.weights.sum(axis=1) <= 1.0 + 1e-9).all()
+
+
+def test_min_notional_skips():
+    idx, closes = _frames(3)
+    tgt = pd.DataFrame({"A": [0.0005] * 3}, index=idx)
+    ch = pd.DataFrame({"A": [True] * 3}, index=idx)
+    r = engine.simulate(closes, tgt, ch, {"A": 1.0}, 0.0, pd.Timedelta(days=1), idx[0], equity0=1000, min_notional=1.0)
+    assert len(r.fills) == 0 and r.skipped_small == 3
