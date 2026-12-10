@@ -58,6 +58,16 @@ def run_checks(b, test_order: bool = False, sleep=time.sleep) -> dict:
                                    "trade these toward its targets; use a fresh paper account")
     except Exception as e:
         out["warnings"].append(f"positions: {e!r}")
+    # Kill switches and sizing use TOTAL account equity: stocks in the same account would move
+    # it, so a bad stock day could trip the crypto bot's 5% daily-loss switch.
+    try:
+        other = [p.symbol for p in b.trading.get_all_positions()
+                 if not str(getattr(p, "asset_class", "")).lower().endswith("crypto")]
+        if other:
+            out["warnings"].append(f"non-crypto positions {other}: equity-based kill switches and sizing "
+                                   "would include them; use an account that holds nothing else")
+    except Exception as e:
+        out["warnings"].append(f"all positions: {e!r}")
     try:
         open_orders = b.trading.get_orders()
         out["open_orders"] = len(open_orders)

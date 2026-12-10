@@ -136,6 +136,7 @@ def test_phase0_check_reports_instead_of_crashing(broker):
     assert out["verdict"] == "FAIL" and "ETH/USD" in out["problems"][0]
     assert "error" in out["assets"]["ETH/USD"] and "quote" in out["assets"]["SOL/USD"]   # kept going
     assert any("already holds" in w for w in out["warnings"]) and any("open order" in w for w in out["warnings"])
+    assert any("non-crypto positions ['AAPL']" in w for w in out["warnings"])   # fake holds AAPL
     broker.trading.asset_calls.clear()
     out = run_checks(_check_broker(broker, tradable=False))
     assert out["verdict"] == "FAIL" and "BTC/USD is not tradable" in out["problems"]
