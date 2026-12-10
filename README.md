@@ -27,3 +27,20 @@ python -m bot.status                      # one-screen status of every book
 python -m scripts.preflight               # what still blocks the next phase (PASS / TODO / FAIL)
 ```
 Deployment on an always-on machine: `deploy/SETUP.md`. A halt writes `state/<book>.HALT`; read it, fix the cause, delete it, then restart.
+
+## How one day works (code map)
+
+At 00:02 UTC (bar close + 2 minutes), `bot/runner.py::run_cycle` runs these steps for each book:
+
+| Step | What happens | Where |
+|---|---|---|
+| 1 | Settle any order a crash left behind (booked only once its status is final) | `bot/execution/executor.py::recover_unresolved_orders` |
+| 2 | Download new hourly candles, build UTC daily/4h bars, check the expected bar exists | `bot/data/live.py`, `bot/data/historical.py` |
+| 3 | Compare our ledger with Alpaca's positions (fee-in-coin tolerance); halt on mismatch | `bot/risk/manager.py::check_reconciliation` |
+| 4 | Drawdown and daily-loss kill switches | `bot/runner.py::equity_checks` |
+| 5 | 7 Donchian sub-models per asset → vol-targeted weights → portfolio targets (pure functions, the same ones the backtest uses) | `bot/strategy/donchian.py`, `sizing.py`, `signals.py` |
+| 6 | Trade only on a sub-model state change or > 20% drift; every order passes the risk manager | `bot/strategy/rebalance.py`, `bot/risk/manager.py::approve_order` |
+| 7 | Passive limit order, re-quoted every 2 min for 30 min, then a market order; every fill logged | `bot/execution/executor.py::Executor.rebalance` |
+| 8 | Save state, equity and heartbeat; alert on trades, halts and errors | `bot/state/store.py`, `bot/monitor/alerts.py` |
+
+Between cycles, a watchdog re-checks the equity kill switches every 10 minutes. Nothing in this path uses AI or adapts its parameters: the same bars always give the same orders.
