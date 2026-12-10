@@ -76,3 +76,17 @@ Preliminary: the book curve is based on only a few minutes of logger data. Daily
 - The strategy's capacity is roughly $1M before volume caps start delaying fills, mostly in 2017–2018 when markets were thinner.
 - **SOL is different:** a $10k market order on Alpaca's SOL book costs about 1% and a $50k order exhausts the book. That is another reason to keep SOL shadow-only.
 - **Median fill is $72 at $1k equity.** Alpaca's minimum order size is still unverified and could bind here.
+
+## Addendum: execution delay (`research/fill_delay.py`)
+Fills happen N hours after the bar close instead of at it; order size is still decided at the close. Daily variant, BTC/ETH portfolio, pre-holdout.
+
+| Fill delay | Walk-forward Sharpe (1× / 2× cost) | Pre-holdout Sharpe (1×) | Pre-holdout CAGR (1×) | Avg price drift against us per fill |
+|---|---|---|---|---|
+| 0h (original) | 1.02 / 0.95 | 1.54 | 23.1% | 0 bps |
+| **1h (≈ live execution window)** | **1.01 / 0.94** | **1.53** | **22.9%** | **+5.3 bps** |
+| 2h | 1.00 / 0.93 | 1.52 | 22.7% | +10.6 bps |
+| 4h | 1.02 / 0.95 | 1.53 | 22.9% | +5.1 bps |
+
+- Executing an hour late costs about 5 bps per fill and about 0.01 Sharpe. The result does not depend on getting the exact closing price.
+- The drift is consistently against us: after a breakout signal, price tends to keep moving in the signal's direction. That fits a real trend effect rather than a backtest artifact. It is also a small argument against a long maker-order wait. In the worst case, a 30-minute limit-order wait costs about as much (≈5 bps) as the taker-vs-maker fee difference saves (10 bps).
+- The 4h variant behaves the same (+3 to +7 bps per fill, Sharpe unchanged).

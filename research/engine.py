@@ -41,7 +41,8 @@ def simulate(closes: pd.DataFrame, targets: pd.DataFrame, changed: pd.DataFrame,
              equity0: float = 1000.0, min_notional: float = 1.0,
              apply_caps: bool = True,
              slippage_fn=None, exec_volume_usd: pd.DataFrame | None = None,
-             max_participation: float | None = None) -> SimResult:
+             max_participation: float | None = None,
+             fill_prices: pd.DataFrame | None = None) -> SimResult:
     """closes/targets/changed: DataFrames with one column per asset, indexed by bar start.
     `targets` holds ASSET targets (0..1); the portfolio weight is alloc[asset] * target.
     Simulates bars with start <= label <= end. The first bar forces a rebalance, building
@@ -53,12 +54,18 @@ def simulate(closes: pd.DataFrame, targets: pd.DataFrame, changed: pd.DataFrame,
       exec_volume_usd: USD market volume traded in the execution window after each bar's close.
       max_participation: max fraction of that volume one fill may take. The unfilled remainder
           is carried forward: the asset is forced to re-trade at the next bar.
+
+    Execution delay (optional): `fill_prices` (same shape as closes) gives the price actually
+    paid/received for orders decided at each bar close, e.g. the price one hour later. Order
+    SIZE is still decided from the close; only the fill price moves. Positions are marked at
+    closes, so the delay's cost shows up in later equity.
     """
     idx = closes.index[(closes.index >= start) & ((closes.index <= end) if end is not None else True)]
     assets = list(alloc)
     P = closes.loc[idx, assets].to_numpy(float)
     T = targets.loc[idx, assets].to_numpy(float) * np.array([alloc[a] for a in assets])
     C = changed.loc[idx, assets].to_numpy(bool)
+    F = fill_prices.reindex(idx)[assets].to_numpy(float) if fill_prices is not None else P
     V = exec_volume_usd.reindex(idx)[assets].to_numpy(float) if exec_volume_usd is not None else None
     pending = np.zeros(len(assets), dtype=bool)  # a capped fill must keep trading next bar
     capped, max_part = 0, 0.0
@@ -107,9 +114,10 @@ def simulate(closes: pd.DataFrame, targets: pd.DataFrame, changed: pd.DataFrame,
                 c = cost_per_side + slippage_fn(assets[j], "buy" if delta > 0 else "sell", abs(delta))
             fee = abs(delta) * c
             cash -= delta + fee
-            units[j] += delta / p[j]
+            fp = F[i, j] if np.isfinite(F[i, j]) else p[j]
+            units[j] += delta / fp
             costs += fee
-            fills.append((idx[i] + bar_len, assets[j], delta, p[j], fee))
+            fills.append((idx[i] + bar_len, assets[j], delta, p[j], fee, fp))
         equity = cash + units @ p
         eq_out[i] = equity
         w_out[i] = units * p / equity
@@ -117,7 +125,7 @@ def simulate(closes: pd.DataFrame, targets: pd.DataFrame, changed: pd.DataFrame,
     return SimResult(
         equity=pd.Series(eq_out, index=close_idx, name="equity"),
         weights=pd.DataFrame(w_out, index=close_idx, columns=assets),
-        fills=pd.DataFrame(fills, columns=["time", "asset", "notional", "price", "cost"]),
+        fills=pd.DataFrame(fills, columns=["time", "asset", "notional", "price", "cost", "fill_price"]),
         total_costs=costs,
         skipped_small=skipped,
         capped_fills=capped,

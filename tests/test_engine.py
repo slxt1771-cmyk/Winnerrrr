@@ -76,3 +76,15 @@ def test_slippage_curve_monotone_and_extrapolates():
     assert c(50) == c(100) == 5e-4
     assert c(1000) >= c(100)
     assert abs(c(200000) - 20e-4 * 2) < 1e-12               # sqrt(4) x
+
+
+def test_fill_delay_price_used():
+    idx = pd.date_range("2020-01-01", periods=3, freq="D", tz="UTC")
+    closes = pd.DataFrame({"A": [100.0, 100.0, 100.0]}, index=idx)
+    fills = pd.DataFrame({"A": [110.0, 110.0, 110.0]}, index=idx)   # price moved 10% against us
+    tgt = pd.DataFrame({"A": [1.0] * 3}, index=idx)
+    ch = pd.DataFrame({"A": [True, False, False]}, index=idx)
+    r = engine.simulate(closes, tgt, ch, {"A": 1.0}, 0.0, pd.Timedelta(days=1), idx[0], equity0=1000,
+                        apply_caps=False, fill_prices=fills)
+    # paid 1000 for 1000/110 units, marked at 100 -> equity ~909
+    assert abs(r.equity.iloc[-1] - 1000 / 110 * 100) < 1e-6
