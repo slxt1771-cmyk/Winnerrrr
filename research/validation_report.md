@@ -156,3 +156,19 @@ Every Sharpe above uses rf = 0, as pre-registered. v1.0 holds cash ~85% of the t
 
 - **The acceptance result stands as registered** (A1 used rf = 0). Even the strict excess-return walk-forward Sharpe at 2× (0.73) clears the 0.5 bar. But **0.73 is the honest planning number**, not 0.95.
 - **Product idea (a v1.1 operational proposal, not a strategy change):** park idle cash in a T-bill ETF in the same Alpaca account. It adds ~2–3% a year and recovers most of the gap. It also adds equity orders and a second asset class to the risk manager, so it is out of scope for v1.0.
+
+## Addendum: year by year (`research/yearly.py`, v1.0 daily portfolio, 1× cost)
+
+| Year | v1.0 | Buy-and-hold 50/50 | v1.0 Sharpe | v1.0 max DD | B&H max DD | Avg exposure |
+|---|---|---|---|---|---|---|
+| 2017 (from May) | +56.2% | +695.8% | 4.03 | −8.7% | −52.6% | 17% |
+| 2018 | **+2.2%** | **−75.6%** | 0.38 | −7.7% | −88.4% | 3% |
+| 2019 | +18.0% | +49.1% | 1.31 | −9.1% | −53.9% | 10% |
+| 2020 | +50.6% | +346.5% | 2.65 | −8.2% | −56.1% | 19% |
+| 2021 | +25.3% | +175.7% | 1.34 | −10.3% | −53.3% | 16% |
+| 2022 | **−5.3%** | **−66.5%** | −1.63 | −5.4% | −69.4% | 3% |
+| 2023 | +17.5% | +116.8% | 1.15 | −9.1% | −22.7% | 30% |
+| 2024 | +23.7% | +81.7% | 1.34 | −13.0% | −35.8% | 25% |
+
+- **The pattern:** it captured roughly 10–35% of each bull year's gain and avoided almost all of each crash. 2018 and 2022 were flat or a small loss while holding lost 66–76%. That is the honest pitch: a defensive crypto exposure, not a way to beat buy-and-hold in bull markets.
+- **The Sharpe estimate is uncertain:** pre-holdout Sharpe 1.54, with a 95% block-bootstrap interval of **[0.71, 2.31]**. The lower end is still clearly positive. The strict excess-return Sharpe (see the risk-free addendum) would be lower again.
