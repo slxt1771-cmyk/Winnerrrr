@@ -56,6 +56,11 @@ def check_phase0() -> tuple[str, str]:
     if "verdict" in d:   # current check_alpaca: crypto enabled AND BTC/ETH tradable with rules/quotes
         if d["verdict"] == "PASS":
             warn = f" ({len(d.get('warnings', []))} warning(s) in alpaca_check.json)" if d.get("warnings") else ""
+            mins = {s: a.get("min_order_usd_at_mid") for s, a in d.get("assets", {}).items()
+                    if s in ("BTC/USD", "ETH/USD") and a.get("min_order_usd_at_mid")}
+            big = {s: round(v, 2) for s, v in mins.items() if v >= 10}
+            if big:   # research/min_order.py: at $500, 36% of orders are under $10
+                warn += f"; minimum order {big} USD: start live at >= $1,000, not $500 (validation report)"
             return "PASS", "Phase 0 check passed" + warn
         return "FAIL", "Phase 0 check: " + "; ".join(d.get("problems", [])[:3])
     ok = d.get("crypto_enabled", d.get("account", {}).get("crypto_enabled"))   # older output format
