@@ -17,8 +17,8 @@
     },
     "half_spread_used": 0.001,
     "half_spread_status": "provisional (spread logger not yet run)",
-    "n_trials_for_dsr": 3,
-    "git_commit": "674254fac26c511410817fb6db4c71fa81954967"
+    "n_trials_for_dsr": 8,
+    "git_commit": "90374eb8542b0cabd7e162a8ff71470990b49e13"
   },
   "variants": {
     "daily": {
@@ -127,15 +127,15 @@
           }
         },
         "dsr_pre_holdout_1x": {
-          "N=3": {
+          "N=8": {
             "sr_daily": 0.08080836828438856,
             "sr_annual": 1.5438417083518186,
-            "sr0_daily": 0.01605035042222079,
+            "sr0_daily": 0.027459619783425957,
             "skew": 0.37306191516984133,
             "kurtosis": 12.062353430174317,
             "n_obs": 2790,
-            "n_trials": 3,
-            "dsr": 0.9997099936550438,
+            "n_trials": 8,
+            "dsr": 0.9977057241199951,
             "sr_var_source": "estimator"
           },
           "N=10": {
@@ -1802,15 +1802,15 @@
           }
         },
         "dsr_pre_holdout_1x": {
-          "N=3": {
+          "N=8": {
             "sr_daily": 0.08116903674638713,
             "sr_annual": 1.5507322696432049,
-            "sr0_daily": 0.01596348440700447,
+            "sr0_daily": 0.02731100572284824,
             "skew": 0.49065754263917705,
             "kurtosis": 11.366399201337611,
             "n_obs": 2790,
-            "n_trials": 3,
-            "dsr": 0.9997524783756655,
+            "n_trials": 8,
+            "dsr": 0.9979939870057656,
             "sr_var_source": "estimator"
           },
           "N=10": {
@@ -3378,7 +3378,7 @@
       "pass": true
     },
     "A2_dsr_pre_holdout_1x>=0.95": {
-      "value": 0.9997099936550438,
+      "value": 0.9977057241199951,
       "pass": true
     },
     "A3_calibration_sharpe_1x>0": {
@@ -3392,7 +3392,7 @@
     "4h_replaces_daily": {
       "wf_sharpe_gap_2x": 0.009626552761285878,
       "holdout_sharpe_gap_2x": null,
-      "dsr_4h": 0.9997524783756655,
+      "dsr_4h": 0.9979939870057656,
       "pass": false
     }
   }

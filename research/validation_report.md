@@ -131,3 +131,15 @@ Worst drawdown in any rolling window of the backtest (v1.0, 1× cost, pre-holdou
 | 730 days | −15.6% | −23.3% |
 
 Note: at 6 months this criterion (−18.7%) is tighter than the 25% kill switch, so the evaluation rule would stop the strategy before the kill switch fires.
+
+## Addendum: candidate batch 2 (`research/prereg/candidates_batch2.md`, variants #7–#8, N = 8)
+
+| Strategy | Calibration 1× | Walk-forward 1× / 2× | Max DD | Corr. with v1.0 | Result |
+|---|---|---|---|---|---|
+| v1.0 | 2.16 | 1.02 / 0.95 | −16% | — | baseline |
+| D1 + BTC regime filter on ETH | 2.20 | 1.00 / 0.93 | −17% | 1.00 | not eligible |
+| D2 weekly decisions only | 1.90 | 0.91 / 0.85 | −21% | 0.97 | not eligible (worse) |
+
+- D1 changes almost nothing. ETH's own trend states already line up with BTC's most of the time.
+- D2 is worse on every measure. Acting on the daily close matters, which supports v1.0's daily schedule.
+- v1.0's DSR at N = 8 is still 0.9995. **Six alternatives tried, none better: that is evidence v1.0 is not a lucky pick.**

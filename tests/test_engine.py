@@ -100,3 +100,13 @@ def test_delayed_full_exit_leaves_no_residual_or_short():
                         apply_caps=False, fill_prices=fills)
     assert r.weights["A"].iloc[-1] == 0.0
     assert abs(r.equity.iloc[-1] - 950.0) < 1e-9          # lost 10% on the $500 position
+
+
+def test_trade_mask_blocks_orders():
+    idx, closes = _frames(6)
+    tgt = pd.DataFrame({"A": [0.5, 0.5, 0.0, 0.0, 0.5, 0.5]}, index=idx)
+    ch = pd.DataFrame({"A": [True, False, True, False, True, False]}, index=idx)
+    mask = pd.Series([True, False, False, True, False, True], index=idx)
+    r = engine.simulate(closes, tgt, ch, {"A": 1.0}, 0.0, pd.Timedelta(days=1), idx[0], apply_caps=False, trade_mask=mask)
+    # day 0 buys; day 2's exit is blocked; day 3 (allowed, target 0, holding) sells; day 4 blocked; day 5 drift-buys
+    assert [str(t.date()) for t in r.fills["time"]] == ["2020-01-02", "2020-01-05", "2020-01-07"]

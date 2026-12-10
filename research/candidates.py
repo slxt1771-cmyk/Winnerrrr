@@ -32,9 +32,12 @@ SignalFn = Callable[[pd.Series], pd.DataFrame]  # daily close -> DataFrame of bo
 class Candidate:
     name: str
     spec: str
-    submodels: SignalFn
+    submodels: SignalFn | None = None
     tradable: bool = True
     always_long: bool = False
+    # Cross-asset candidates supply the whole book instead:
+    # bars -> (targets DataFrame, changed DataFrame, sub-model trades DataFrame, trade_mask or None)
+    book_fn: Callable | None = None
 
 
 # --------------------------------------------------------------------------- pure signal rules
@@ -51,10 +54,55 @@ def always(close: pd.Series) -> pd.DataFrame:
     return pd.DataFrame({"hold": np.ones(len(close), bool)}, index=close.index)
 
 
+def _v1_signals(bars):
+    return {a: bt.build_signals(bars, [a], StrategyParams())[a] for a in bt.LIVE}
+
+
+def _trades_from_long(long_df: pd.DataFrame, close: pd.Series) -> pd.DataFrame:
+    return sub_trades(long_df, close)
+
+
+def d1_btc_regime(bars):
+    """v1.0, with ETH sub-model weights gated by 'any BTC sub-model long' (prereg batch 2)."""
+    sig = _v1_signals(bars)
+    t, c, trades = {}, {}, []
+    regime = sig["BTC/USD"]["targets"]["n_long"] > 0
+    for a in bt.LIVE:
+        subs = pd.DataFrame({n: sm["long"] for n, sm in sig[a]["submodels"].items()})
+        if a == "ETH/USD":
+            subs = subs.mul(regime.reindex(subs.index).fillna(False), axis=0).astype(bool)
+        w = sizing.submodel_weight_array(sig[a]["targets"]["sigma"].to_numpy())
+        t[a] = pd.Series((subs.to_numpy() * w[:, None]).mean(axis=1), index=subs.index)
+        ch = (subs != subs.shift(1)).any(axis=1)
+        ch.iloc[0] = False
+        c[a] = ch
+        trades.append(sub_trades(subs, bars[a]["daily"]["close"]))
+    return pd.DataFrame(t), pd.DataFrame(c), pd.concat(trades, ignore_index=True), None
+
+
+def d2_weekly(bars):
+    """v1.0 signals, orders only at the Sunday 00:00 UTC close (bar labelled Saturday)."""
+    sig = _v1_signals(bars)
+    t, c, trades = {}, {}, []
+    for a in bt.LIVE:
+        subs = pd.DataFrame({n: sm["long"] for n, sm in sig[a]["submodels"].items()})
+        t[a] = sig[a]["targets"]["target"]
+        decision = pd.Series(subs.index.dayofweek == 5, index=subs.index)  # Saturday label
+        # changed on a decision day = state differs from the previous decision day's state
+        dec_states = subs[decision]
+        ch_dec = (dec_states != dec_states.shift(1)).any(axis=1)
+        c[a] = ch_dec.reindex(subs.index).fillna(False).astype(bool)
+        trades.append(sub_trades(subs, bars[a]["daily"]["close"]))
+        mask = decision
+    return pd.DataFrame(t), pd.DataFrame(c), pd.concat(trades, ignore_index=True), mask
+
+
 CANDIDATES = {
     "C1": Candidate("C1", "research/prereg/candidates_batch1.md", tsmom),
     "C2": Candidate("C2", "research/prereg/candidates_batch1.md", above_sma),
     "C3": Candidate("C3", "research/prereg/candidates_batch1.md", always, tradable=False, always_long=True),
+    "D1": Candidate("D1", "research/prereg/candidates_batch2.md", book_fn=d1_btc_regime),
+    "D2": Candidate("D2", "research/prereg/candidates_batch2.md", book_fn=d2_weekly),
 }
 
 
@@ -98,18 +146,22 @@ def sub_trades(subs: pd.DataFrame, close: pd.Series) -> pd.DataFrame:
 
 def evaluate(c: Candidate, bars: dict, start: pd.Timestamp, n_trials: int, v1_returns: pd.Series,
              v1_wf2: float) -> dict:
-    t, s, trades = {}, {}, []
-    for a in bt.LIVE:
-        t[a], s[a] = asset_targets(c, bars[a]["daily"]["close"])
-        trades.append(sub_trades(s[a], bars[a]["daily"]["close"]))
-    trades = pd.concat(trades, ignore_index=True)
     closes = pd.concat({a: bars[a]["daily"]["close"] for a in bt.LIVE}, axis=1)
-    targets = pd.concat({a: t[a]["target"] for a in bt.LIVE}, axis=1)
-    changed = pd.concat({a: t[a]["changed"] for a in bt.LIVE}, axis=1)
+    mask = None
+    if c.book_fn is not None:
+        targets, changed, trades, mask = c.book_fn(bars)
+    else:
+        t, s, trades = {}, {}, []
+        for a in bt.LIVE:
+            t[a], s[a] = asset_targets(c, bars[a]["daily"]["close"])
+            trades.append(sub_trades(s[a], bars[a]["daily"]["close"]))
+        trades = pd.concat(trades, ignore_index=True)
+        targets = pd.concat({a: t[a]["target"] for a in bt.LIVE}, axis=1)
+        changed = pd.concat({a: t[a]["changed"] for a in bt.LIVE}, axis=1)
     out = {"name": c.name, "n_trials": n_trials, "results": {}}
     for clabel in ("1x", "2x", "3x"):
         res = engine.simulate(closes, targets, changed, {"BTC/USD": 0.5, "ETH/USD": 0.5}, bt.COSTS[clabel],
-                              BAR_LEN["daily"], start=start, equity0=1000.0)
+                              BAR_LEN["daily"], start=start, equity0=1000.0, trade_mask=mask)
         out["results"][clabel] = bt.summarize_windows(res, trades, bt.WINDOWS)
         if clabel == "1x":
             r = metrics.window(metrics.daily_equity(res.equity), None, "2025-01-01").pct_change().dropna()

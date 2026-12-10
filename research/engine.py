@@ -33,7 +33,8 @@ def simulate(closes: pd.DataFrame, targets: pd.DataFrame, changed: pd.DataFrame,
              apply_caps: bool = True,
              slippage_fn=None, exec_volume_usd: pd.DataFrame | None = None,
              max_participation: float | None = None,
-             fill_prices: pd.DataFrame | None = None) -> SimResult:
+             fill_prices: pd.DataFrame | None = None,
+             trade_mask: pd.Series | None = None) -> SimResult:
     """closes/targets/changed: DataFrames with one column per asset, indexed by bar start.
     `targets` holds ASSET targets (0..1); the portfolio weight is alloc[asset] * target.
     Simulates bars with start <= label <= end. The first bar forces a rebalance, building
@@ -50,6 +51,9 @@ def simulate(closes: pd.DataFrame, targets: pd.DataFrame, changed: pd.DataFrame,
     paid/received for orders decided at each bar close, e.g. the price one hour later. Order
     SIZE is still decided from the close; only the fill price moves. Positions are marked at
     closes, so the delay's cost shows up in later equity.
+
+    trade_mask (optional): boolean per bar; on False bars no order is placed at all (e.g. a
+    weekly decision schedule). The first bar of the simulation always trades.
     """
     idx = closes.index[(closes.index >= start) & ((closes.index <= end) if end is not None else True)]
     assets = list(alloc)
@@ -81,12 +85,15 @@ def simulate(closes: pd.DataFrame, targets: pd.DataFrame, changed: pd.DataFrame,
     if bad.any():
         raise ValueError(f"NaN price at {idx[int(np.argmax(bad))]}; evaluation start must be after all assets have data")
     rng_a = range(nA)
+    M = trade_mask.reindex(idx).fillna(False).to_numpy(bool).tolist() if trade_mask is not None else None
     for i in range(len(idx)):
         p = Pl[i]
         equity = cash
         for k in rng_a:
             equity += units[k] * p[k]
         for j in range(nA):
+            if M is not None and not M[i] and i > 0:
+                break
             pj = p[j]
             cur = units[j] * pj / equity
             tgt = Tl[i][j]
