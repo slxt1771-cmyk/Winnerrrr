@@ -263,3 +263,15 @@ def test_fee_activities_idempotent(tmp_path):
     rows = [{"id": "a1", "net_amount": "-0.25"}, {"id": "a2", "net_amount": "-0.10"}]
     assert s.record_fee_activities(rows) == 2
     assert s.record_fee_activities(rows) == 0
+
+
+def test_alert_dedupe(tmp_path):
+    from bot.monitor.alerts import Alerter
+    a = Alerter("t", topic="", heartbeat_url="", heartbeat_file=tmp_path / "hb")
+    t0 = datetime(2026, 1, 1, tzinfo=UTC)
+    a("error", "boom", now=t0)
+    a("error", "boom", now=t0 + timedelta(minutes=5))       # suppressed
+    a("critical", "HALT: x", now=t0 + timedelta(minutes=5))
+    a("critical", "HALT: x", now=t0 + timedelta(minutes=6))  # criticals always sent
+    a("error", "boom", now=t0 + timedelta(minutes=31))      # window passed
+    assert [lvl for lvl, _ in a.sent] == ["error", "critical", "critical", "error"]

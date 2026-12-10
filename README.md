@@ -22,5 +22,6 @@ python -m bot.runner                      # paper books from config/settings.yam
 python -m bot.data.spread_logger          # run continuously (7+ days needed)
 python -m reports.make_report --book daily
 python -m reports.spread_heatmap
+python -m bot.status                      # one-screen status of every book
 ```
 Deployment on an always-on machine: `deploy/SETUP.md`. A halt writes `state/<book>.HALT`; read it, fix the cause, delete it, then restart.

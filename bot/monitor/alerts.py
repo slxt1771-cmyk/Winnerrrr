@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import logging
 import os
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -33,9 +33,20 @@ class Alerter:
         self.heartbeat_url = heartbeat_url if heartbeat_url is not None else os.environ.get("HEARTBEAT_URL") or None
         self.heartbeat_file = Path(heartbeat_file)
         self.sent: list[tuple[str, str]] = []  # kept for tests / inspection
+        self._last: dict[str, datetime] = {}
+        self.dedupe_window = timedelta(minutes=30)
 
-    def __call__(self, level: str, message: str) -> None:
-        text = f"[{self.book}] {message} ({local_time()})"
+    def __call__(self, level: str, message: str, now: datetime | None = None) -> None:
+        # Identical warnings/errors within 30 minutes are sent once (a retry loop must not spam
+        # the phone). Trades and critical halts always go out.
+        now = now or datetime.now(timezone.utc)
+        if level in ("warning", "error", "info"):
+            last = self._last.get(message)
+            if last is not None and now - last < self.dedupe_window:
+                log.info("suppressed duplicate alert: %s", message)
+                return
+            self._last[message] = now
+        text = f"[{self.book}] {message} ({local_time(now)})"
         self.sent.append((level, text))
         getattr(log, "error" if level in ("critical", "error") else "info")(text)
         if self.topic:

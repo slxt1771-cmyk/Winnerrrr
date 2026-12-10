@@ -254,18 +254,26 @@ def main() -> None:
     state_dir = Path(cfg["paths"]["state_dir"]) / ("dryrun" if args.dry_run else "")
     books = build_books(cfg, state_dir, dry_run=args.dry_run)
     last_watch = datetime.min.replace(tzinfo=timezone.utc)
+    retry_after: dict[str, datetime] = {}   # per-book backoff after a failed cycle
+    fails: dict[str, int] = {}
     while True:
         now = datetime.now(timezone.utc)
         for b in books:
+            if now < retry_after.get(b.name, now):
+                continue
             # wait for bar close + 2 minutes before processing (CLAUDE.md §6)
             if now - (expected_bar(b.variant, now) + BAR_LEN[b.variant]) < SETTLE:
                 continue
             try:
                 status = run_cycle(b, now, refresh_bars)
+                fails[b.name] = 0
                 if status != "up-to-date":
                     log.info("%s: %s", b.name, status)
-            except Exception as e:  # never die silently
-                log.exception("%s cycle failed", b.name)
+            except Exception as e:  # never die silently; back off 1, 2, 4 ... 30 minutes
+                fails[b.name] = fails.get(b.name, 0) + 1
+                wait = min(2 ** (fails[b.name] - 1), 30)
+                retry_after[b.name] = now + timedelta(minutes=wait)
+                log.exception("%s cycle failed (attempt %d, retry in %d min)", b.name, fails[b.name], wait)
                 b.alert("error", f"cycle failed: {e!r}")
                 b.store.event("error", repr(e))
             if isinstance(b.broker, SimBroker):

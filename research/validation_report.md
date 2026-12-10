@@ -142,4 +142,4 @@ Note: at 6 months this criterion (−18.7%) is tighter than the 25% kill switch,
 
 - D1 changes almost nothing. ETH's own trend states already line up with BTC's most of the time.
 - D2 is worse on every measure. Acting on the daily close matters, which supports v1.0's daily schedule.
-- v1.0's DSR at N = 8 is still 0.998. **Six alternatives tried, none better: that is evidence v1.0 is not a lucky pick.**
+- v1.0's DSR at N = 8 is still 0.998. **Six alternatives tried, none better.** They are highly correlated with v1.0, so this shows the trend effect is robust across implementations and v1.0 is not a fragile pick. It does not prove v1.0 is uniquely good.
