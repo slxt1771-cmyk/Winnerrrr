@@ -26,5 +26,9 @@ A halt never clears itself. While halted the bot still lets trend exits (sells) 
 
 To clear: fix the cause, then `rm state/<book>.HALT` (and `state/<book>.HALT.rejections` for a rejection halt), then `sudo systemctl restart trendbot-runner`. Every halt and every clearance belongs in your own notes. They are part of the track record.
 
+## Deposits and withdrawals
+Record every transfer, or the bot and the reports treat it as profit or loss (D-022):
+`.venv/bin/python -m bot.cashflow --book daily --amount 500 --note "top-up"` (negative for a withdrawal), **after** it shows in the Alpaca account. An unrecorded withdrawal can trigger a `drawdown`/`daily loss` halt: record it, then clear the halt. Keep the bot's account for the bot only: a manual trade causes a `state mismatch` halt.
+
 ## Running a cycle by hand
 Only one runner can use a state directory at a time (`state/runner.lock`). While the service is running, `python -m bot.runner --once` will refuse to start; that is deliberate, so two processes can never trade the same signal. Stop the service first (`sudo systemctl stop trendbot-runner`), or use `--dry-run`, which runs on simulated brokers in `state/dryrun/` and is safe alongside the service.

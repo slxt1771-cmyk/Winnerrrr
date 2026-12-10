@@ -237,6 +237,7 @@ def run_cycle(book: Book, now: datetime, data_fn: Callable[[list[str]], dict],
 def equity_checks(book: Book, equity: float, now: datetime) -> bool:
     """Drawdown-from-peak and daily-loss kill switches. Peak and start-of-UTC-day equity are
     persisted in the store, so a restart cannot reset (and thereby loosen) either baseline."""
+    apply_cashflows(book, equity)
     peak = max(book.store.get("peak_equity", equity), equity)
     book.store.set("peak_equity", peak)
     day = now.strftime("%Y-%m-%d")
@@ -244,6 +245,31 @@ def equity_checks(book: Book, equity: float, now: datetime) -> bool:
         book.store.set("sod_date", day)
         book.store.set("sod_equity", equity)
     return book.risk.check_equity(equity, peak, book.store.get("sod_equity", equity))
+
+
+def apply_cashflows(book: Book, equity: float) -> None:
+    """Rescale the kill-switch baselines for owner deposits/withdrawals recorded since the last
+    check (D-022), so a transfer moves neither drawdown-from-peak nor the daily-loss figure.
+    Pre-flow equity is taken as (current equity - flows): exact if no price move since the
+    transfer, otherwise off by (move x flow share), which is second order. A flow recorded
+    before it reached the account is mis-scaled: a deposit can then trip a (fail-safe) halt."""
+    st = book.store
+    flows = st.cashflows_after(st.get("cashflow_applied_id", 0))
+    if not flows:
+        return
+    total = sum(f["amount"] for f in flows)
+    pre = equity - total
+    if pre <= 0:   # left unapplied: it is applied correctly once the money actually lands
+        book.risk.halt(f"cash flow of {total:+.2f} recorded but equity is only {equity:.2f}: "
+                       "record deposits only after they show in the account")
+        return
+    k = equity / pre
+    with st.transaction():
+        for key in ("peak_equity", "sod_equity"):
+            if st.get(key) is not None:
+                st.set(key, st.get(key) * k)
+        st.set("cashflow_applied_id", flows[-1]["id"])
+        st.event("info", f"applied cash flow(s) {total:+.2f} to kill-switch baselines")
 
 
 def clock_check(books: list[Book], skew_fn: Callable[[], float]) -> float | None:

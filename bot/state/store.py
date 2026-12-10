@@ -7,6 +7,8 @@ Tables
   fills   : append-only trade log (this is the track record)
   equity  : equity curve snapshots
   events  : info/warnings/halts
+  cashflows : owner deposits (+) / withdrawals (-) in USD, recorded with `python -m bot.cashflow`
+              so neither the kill switches nor the track record mistake them for P&L (D-022)
   submodel_events : append-only sub-model entries/exits (a "closed trade" in the prereg = one
                     sub-model round trip; this is the audit trail for the 20-trade evaluation)
 Every write commits immediately, so state survives a crash at any point, except inside
@@ -33,6 +35,8 @@ CREATE TABLE IF NOT EXISTS fills (
 CREATE TABLE IF NOT EXISTS equity (ts TEXT, equity REAL, cash REAL, positions TEXT);
 CREATE TABLE IF NOT EXISTS events (ts TEXT, level TEXT, message TEXT);
 CREATE TABLE IF NOT EXISTS fee_activities (id TEXT PRIMARY KEY, ts TEXT, raw TEXT);
+CREATE TABLE IF NOT EXISTS cashflows (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT, amount REAL, note TEXT);
 CREATE TABLE IF NOT EXISTS submodel_events (
   ts TEXT, bar TEXT, symbol TEXT, lookback INTEGER, event TEXT, close REAL, stop REAL,
   UNIQUE (bar, symbol, lookback, event));
@@ -145,6 +149,16 @@ class Store:
     def record_equity(self, equity: float, cash: float, positions: dict) -> None:
         self.con.execute("INSERT INTO equity VALUES (?,?,?,?)", (now_iso(), equity, cash, json.dumps(positions)))
         self._commit()
+
+    def record_cashflow(self, amount: float, note: str = "", ts: str | None = None) -> int:
+        cur = self.con.execute("INSERT INTO cashflows (ts, amount, note) VALUES (?,?,?)",
+                               (ts or now_iso(), float(amount), note))
+        self._commit()
+        return int(cur.lastrowid)
+
+    def cashflows_after(self, flow_id: int) -> list[dict]:
+        return [dict(r) for r in self.con.execute(
+            "SELECT * FROM cashflows WHERE id > ? ORDER BY id", (flow_id,))]
 
     def event(self, level: str, message: str) -> None:
         self.con.execute("INSERT INTO events VALUES (?,?,?)", (now_iso(), level, message))

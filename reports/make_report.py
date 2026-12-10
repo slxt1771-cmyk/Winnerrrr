@@ -31,16 +31,36 @@ def stop_dd_level(elapsed_days: float, path: Path = DD_WINDOWS) -> tuple[int, fl
     return w, table[w]
 
 
-def failure_criteria(eq: pd.DataFrame, fills: pd.DataFrame) -> list[str]:
+def twr_index(eq: pd.DataFrame, flows: pd.DataFrame | None = None) -> pd.Series:
+    """Time-weighted equity index (starts at the first snapshot's equity) with owner deposits
+    and withdrawals removed (D-022). A flow is assigned to the interval it falls in and treated
+    as arriving at that interval's end: r_i = (E_i - F_i) / E_(i-1) - 1."""
+    e = eq.sort_values("ts").set_index("ts")["equity"].astype(float)
+    if flows is None or flows.empty or len(e) < 2:
+        return e
+    f = pd.Series(0.0, index=e.index)
+    for ts, amt in zip(pd.to_datetime(flows["ts"], utc=True), flows["amount"], strict=True):
+        later = e.index[e.index >= ts]
+        if len(later) and later[0] != e.index[0]:   # flows before the first snapshot are in E_0
+            f[later[0]] += amt
+    r = (e - f) / e.shift(1) - 1
+    return float(e.iloc[0]) * (1 + r.fillna(0.0)).cumprod()
+
+
+def daily_sharpe(e: pd.Series) -> float:
+    """Annualized Sharpe on daily (UTC) last values, so 4h and daily books are comparable."""
+    r = e.resample("1D").last().dropna().pct_change().dropna()
+    return float(r.mean() / r.std() * math.sqrt(365)) if len(r) > 2 and r.std() > 0 else float("nan")
+
+
+def failure_criteria(eq: pd.DataFrame, fills: pd.DataFrame, flows: pd.DataFrame | None = None) -> list[str]:
     """Live numbers next to the pre-registered stop criteria. Formal evaluation happens only at
     6 months AND 20 closed sub-model trades (whichever is later); before that this is monitoring."""
-    e = eq.set_index("ts")["equity"]
+    e = twr_index(eq, flows)
     elapsed = (e.index[-1] - e.index[0]).total_seconds() / 86400
     out = [f"## Pre-registered stop criteria (§4.8), monitoring only: {elapsed:.0f} days elapsed",
            "Formal evaluation at ≥ 6 months and ≥ 20 closed sub-model trades, whichever is later."]
-    daily = e.resample("1D").last().dropna()
-    r = daily.pct_change().dropna()
-    sh = float(r.mean() / r.std() * math.sqrt(365)) if len(r) > 2 and r.std() > 0 else float("nan")
+    sh = daily_sharpe(e)
     out.append(f"1. Net Sharpe since inception: {sh:.2f} (stop if < 0 at evaluation)")
     mdd = float((e / e.cummax() - 1).min())
     lvl = stop_dd_level(elapsed)
@@ -78,25 +98,31 @@ def build(db: Path, days: int = 7, now: datetime | None = None) -> str:
     if not db.exists():  # book never ran yet: say so instead of creating an empty DB and crashing
         return f"# Weekly report: {db.stem}\nNo state database at {db} yet."
     con = sqlite3.connect(db)
-    eq = pd.read_sql("SELECT * FROM equity", con, parse_dates=["ts"])
-    fills = pd.read_sql("SELECT * FROM fills", con, parse_dates=["ts"])
-    events = pd.read_sql("SELECT * FROM events", con, parse_dates=["ts"])
+    # explicit ISO8601/UTC parse: isoformat() omits microseconds when they are 0, and a column
+    # mixing both forms (or lacking them) otherwise parses naive and breaks the window filter
+    eq, fills, events = (pd.read_sql(f"SELECT * FROM {t}", con) for t in ("equity", "fills", "events"))
+    for df in (eq, fills, events):
+        df["ts"] = pd.to_datetime(df["ts"], utc=True, format="ISO8601")
+    try:
+        flows = pd.read_sql("SELECT * FROM cashflows", con)
+    except Exception:   # DB created before the cashflows table existed
+        flows = pd.DataFrame(columns=["ts", "amount"])
     since = pd.Timestamp(now - timedelta(days=days))
     lines = [f"# Weekly report: {db.stem}", f"Generated {now:%Y-%m-%d %H:%M} UTC. Window: last {days} days.", ""]
     if eq.empty:
         return "\n".join(lines + ["No equity snapshots yet."])
     eq = eq.sort_values("ts")
-    e = eq["equity"]
-    peak = e.cummax()
-    dd = float(e.iloc[-1] / peak.iloc[-1] - 1)
-    wk = eq[eq.ts >= since]
-    start_eq = float(wk["equity"].iloc[0]) if len(wk) else float(e.iloc[0])
-    r = e.pct_change().dropna()
-    sharpe = float(r.mean() / r.std() * math.sqrt(365)) if len(r) > 2 and r.std() > 0 else float("nan")
+    raw = eq["equity"]
+    e = twr_index(eq, flows)          # flow-neutral: deposits/withdrawals are not returns
+    dd = float(e.iloc[-1] / e.cummax().iloc[-1] - 1)
+    wk = e[e.index >= since]
+    start_idx = float(wk.iloc[0]) if len(wk) else float(e.iloc[0])
+    net_flows = float(flows["amount"].sum()) if not flows.empty else 0.0
     lines += ["## Equity",
-              f"- Equity: **${e.iloc[-1]:,.2f}** (start of window ${start_eq:,.2f}, {e.iloc[-1] / start_eq - 1:+.2%})",
-              f"- Since inception: {e.iloc[-1] / e.iloc[0] - 1:+.2%} from ${e.iloc[0]:,.2f}; "
-              f"daily-snapshot Sharpe {sharpe:.2f} (noisy until many months of data)",
+              f"- Equity: **${raw.iloc[-1]:,.2f}** (window return {e.iloc[-1] / start_idx - 1:+.2%}, net of deposits/withdrawals)",
+              f"- Since inception: {e.iloc[-1] / e.iloc[0] - 1:+.2%} time-weighted from ${raw.iloc[0]:,.2f}"
+              + (f"; net owner cash flows {net_flows:+,.2f}" if net_flows else "")
+              + f"; daily Sharpe {daily_sharpe(e):.2f} (noisy until many months of data)",
               f"- Drawdown from peak: {dd:.2%} (kill switch at -{MAX_DRAWDOWN:.0%}; daily-loss switch at -{MAX_DAILY_LOSS:.0%})",
               f"- Positions: {json.loads(eq['positions'].iloc[-1])}", ""]
     fw = fills[fills.ts >= since]
@@ -114,7 +140,7 @@ def build(db: Path, days: int = 7, now: datetime | None = None) -> str:
                   f"avg fill vs bar close (intended): {slip.mean():+.1f} bps",
                   "", fw[["ts", "symbol", "side", "qty", "fill_price", "liquidity", "fee_est", "fee_asset"]]
                   .to_markdown(index=False), ""]
-    lines += failure_criteria(eq, fills)
+    lines += failure_criteria(eq, fills, flows)
     try:
         closed = con.execute("SELECT COUNT(*) FROM submodel_events WHERE event = 'exit'").fetchone()[0]
         lines.insert(len(lines) - 1, f"- Closed sub-model trades so far: {closed} of the 20 the evaluation needs "
