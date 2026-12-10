@@ -129,29 +129,42 @@ def file_sha256(path: Path) -> str:
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
+FETCH_CHUNK = pd.Timedelta(days=180)
+
+
 def update_cache(data_dir: Path, source: str, symbol: str, now: pd.Timestamp | None = None) -> pd.DataFrame:
-    """Download (or extend) the cached hourly series up to the last fully closed hour."""
+    """Download (or extend) the cached hourly series up to the last fully closed hour.
+    Fetches in 180-day chunks and saves after each, so an interrupted first download (~11 years,
+    ~20 min) resumes where it stopped instead of starting over."""
     now = (now or pd.Timestamp.now(tz="UTC")).floor("h")
     path = cache_path(data_dir, source, symbol)
-    old = load_hourly(path) if path.exists() else None
+    df = load_hourly(path) if path.exists() else None
     if source == "coinbase":
         product = TO_COINBASE[symbol]
-        start = pd.Timestamp(COINBASE_START[product], tz="UTC") if old is None else old.index[-1] + HOUR
-        new = fetch_coinbase_hourly(product, start, now)
+        first = pd.Timestamp(COINBASE_START[product], tz="UTC")
+        fetch = lambda a, b: fetch_coinbase_hourly(product, a, b)   # noqa: E731
     elif source == "alpaca":
-        start = pd.Timestamp("2021-01-01", tz="UTC") if old is None else old.index[-1] + HOUR
-        new = fetch_alpaca_hourly(symbol, start, now)
+        first = pd.Timestamp("2021-01-01", tz="UTC")
+        fetch = lambda a, b: fetch_alpaca_hourly(symbol, a, b)      # noqa: E731
     else:
         raise ValueError(source)
-    parts = [x for x in (old, new) if x is not None and not x.empty]
-    if not parts:
+    start = first if df is None else df.index[-1] + HOUR
+    while True:
+        end = min(start + FETCH_CHUNK, now)
+        new = fetch(start, end)
+        parts = [x for x in (df, new) if x is not None and not x.empty]
+        if parts:
+            merged = pd.concat(parts)[COLS].astype(float)   # an empty fetch must not turn prices into object dtype
+            merged = merged[~merged.index.duplicated(keep="last")].sort_index()
+            merged = merged[merged.index < now]               # only fully closed hours
+            if df is None or len(merged) != len(df) or merged.index[-1] != df.index[-1]:
+                save_hourly(merged, path)                     # nothing new (e.g. a bar retry): no rewrite
+            df = merged
+        if end >= now:
+            break
+        start = end
+    if df is None or df.empty:
         raise RuntimeError(f"no data for {source} {symbol}")
-    df = pd.concat(parts)[COLS].astype(float)   # an empty fetch must not turn prices into object dtype
-    df = df[~df.index.duplicated(keep="last")].sort_index()
-    df = df[df.index < now]  # only fully closed hours
-    if old is not None and len(df) == len(old) and df.index[-1] == old.index[-1]:
-        return df          # nothing new (e.g. a bar retry): skip the ~1 s full-file rewrite
-    save_hourly(df, path)
     return df
 
 

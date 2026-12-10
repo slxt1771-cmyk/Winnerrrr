@@ -95,3 +95,31 @@ def test_save_hourly_crash_mid_write_keeps_old_cache(tmp_path, monkeypatch, hour
         h.save_hourly(hourly.iloc[:10], path)
     monkeypatch.setattr(h.gzip, "GzipFile", real)
     assert len(h.load_hourly(path)) == len(hourly)
+
+
+def test_first_download_resumes_after_interruption(tmp_path, monkeypatch):
+    import pytest
+
+    from bot.data import historical as h
+    from tests.conftest import make_hourly
+    src = make_hourly(500, seed=7)                         # ~500 days of hourly candles
+    monkeypatch.setitem(h.COINBASE_START, "BTC-USD", str(src.index[0].date()))
+    now = src.index[-1] + pd.Timedelta(hours=1)
+    calls, fail_at = [], [3]
+
+    def fetch(product, a, b):
+        calls.append(a)
+        if len(calls) == fail_at[0]:
+            raise ConnectionError("network died")
+        return src[(src.index >= a) & (src.index <= b)]
+    monkeypatch.setattr(h, "fetch_coinbase_hourly", fetch)
+    with pytest.raises(ConnectionError):
+        h.update_cache(tmp_path, "coinbase", "BTC/USD", now=now)
+    saved = h.load_hourly(h.cache_path(tmp_path, "coinbase", "BTC/USD"))
+    assert saved.index[-1] >= src.index[0] + 2 * h.FETCH_CHUNK - pd.Timedelta(hours=1)   # 2 chunks kept
+    calls.clear()
+    fail_at[0] = 0
+    df = h.update_cache(tmp_path, "coinbase", "BTC/USD", now=now)
+    assert calls[0] == saved.index[-1] + pd.Timedelta(hours=1)                           # resumed
+    import numpy as np
+    assert len(df) == len(src) and np.allclose(df["close"].to_numpy(), src["close"].to_numpy(), rtol=1e-12)
