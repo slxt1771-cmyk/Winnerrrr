@@ -10,4 +10,17 @@
 8. Install the services (see the header of `deploy/trendbot-runner.service`). **Start the spread logger first.** The runner can start once you've confirmed the Phase 0 check passed.
 9. Weekly: automatic via `trendbot-report.timer` (Monday 14:17 UTC; the daily book report is pushed to your phone if `ALERT_NTFY_TOPIC` is set). Manual: `.venv/bin/python -m reports.make_report --book daily` and `python -m reports.spread_heatmap`.
 
-To clear a halt: read `state/<book>.HALT`, fix the cause, `rm state/<book>.HALT`, then `sudo systemctl restart trendbot-runner`.
+## Runbook: the bot halted
+
+A halt never clears itself. While halted the bot still lets trend exits (sells) through and blocks every buy (D-001). Start with `.venv/bin/python -m bot.status`, then read `state/<book>.HALT`: its first line says which switch fired.
+
+| HALT reason starts with | What it means | What to check before clearing |
+|---|---|---|
+| `drawdown` | Equity is > 25% below its peak | This is the strategy's own big risk switch. Compare with the weekly report's §4.8 section. Do **not** clear it just to "get back in". Decide deliberately, and log the decision in DECISIONS.md. |
+| `daily loss` | Equity is down > 5% since 00:00 UTC | Was it a real market move (check BTC/ETH) or a bad fill? Look at `fills` in the report. |
+| `N order rejections` | 3 rejections in 10 minutes | `events` in the book DB holds the broker's messages. Usual causes: buying power, minimum order size, symbol status, an API key problem. |
+| `stale data` | No fresh quote for > 5 minutes at order time | Alpaca data status, network, the machine's clock (`timedatectl`). |
+| `missing bar` | The expected bar wasn't available after 10 retries | Coinbase API status; whether `data/coinbase_*_1h.csv.gz` is still updating. |
+| `state mismatch` | The bot's ledger disagrees with Alpaca's positions | **Never clear this blind.** Did you trade manually in the account? Did an order fill after a crash? Compare the Alpaca positions page with `ledger` in `bot.status`. |
+
+To clear: fix the cause, then `rm state/<book>.HALT` (and `state/<book>.HALT.rejections` for a rejection halt), then `sudo systemctl restart trendbot-runner`. Every halt and every clearance belongs in your own notes. They are part of the track record.
