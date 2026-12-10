@@ -1,0 +1,103 @@
+{
+  "window": "evaluation start -> 2024-12-30, gross, uncapped",
+  "sum_of_slices": 1.6694874989727242,
+  "share_by_lookback": {
+    "20d": 0.16445473125257493,
+    "30d": 0.16653781932292633,
+    "60d": 0.1526835617879918,
+    "90d": 0.14521981462246053,
+    "150d": 0.12359566038573946,
+    "250d": 0.11976459298799189,
+    "360d": 0.12774381964031506
+  },
+  "share_by_asset": {
+    "BTC/USD": 0.5594073471470686,
+    "ETH/USD": 0.4405926528529313
+  },
+  "slices": {
+    "BTC/USD 20d": {
+      "sum_simple_return": 0.13941935960770585,
+      "time_long": 0.4222222222222222,
+      "sharpe_of_slice": 1.4797520400263366,
+      "share_of_total": 0.08351027467620688
+    },
+    "BTC/USD 30d": {
+      "sum_simple_return": 0.14713891462757614,
+      "time_long": 0.3989247311827957,
+      "sharpe_of_slice": 1.5554254357040638,
+      "share_of_total": 0.08813418172829342
+    },
+    "BTC/USD 60d": {
+      "sum_simple_return": 0.1457259909741856,
+      "time_long": 0.4229390681003584,
+      "sharpe_of_slice": 1.4647032925687165,
+      "share_of_total": 0.08728785993537196
+    },
+    "BTC/USD 90d": {
+      "sum_simple_return": 0.12683836770121196,
+      "time_long": 0.4329749103942652,
+      "sharpe_of_slice": 1.2497972929423147,
+      "share_of_total": 0.07597443393811493
+    },
+    "BTC/USD 150d": {
+      "sum_simple_return": 0.11519332022214206,
+      "time_long": 0.45770609318996414,
+      "sharpe_of_slice": 1.152232182167338,
+      "share_of_total": 0.06899921101117755
+    },
+    "BTC/USD 250d": {
+      "sum_simple_return": 0.1277744213424537,
+      "time_long": 0.4738351254480287,
+      "sharpe_of_slice": 1.2414010788244587,
+      "share_of_total": 0.07653511716684094
+    },
+    "BTC/USD 360d": {
+      "sum_simple_return": 0.1318331984202509,
+      "time_long": 0.4666666666666667,
+      "sharpe_of_slice": 1.289263328431717,
+      "share_of_total": 0.078966268691063
+    },
+    "ETH/USD 20d": {
+      "sum_simple_return": 0.13513575836538694,
+      "time_long": 0.3996415770609319,
+      "sharpe_of_slice": 1.447969882489536,
+      "share_of_total": 0.08094445657636803
+    },
+    "ETH/USD 30d": {
+      "sum_simple_return": 0.13089389283822753,
+      "time_long": 0.3817204301075269,
+      "sharpe_of_slice": 1.3798179189279705,
+      "share_of_total": 0.0784036375946329
+    },
+    "ETH/USD 60d": {
+      "sum_simple_return": 0.10917730672949628,
+      "time_long": 0.3946236559139785,
+      "sharpe_of_slice": 1.1307770526990535,
+      "share_of_total": 0.06539570185261986
+    },
+    "ETH/USD 90d": {
+      "sum_simple_return": 0.1156042974141223,
+      "time_long": 0.3634408602150538,
+      "sharpe_of_slice": 1.2086668364897661,
+      "share_of_total": 0.06924538068434559
+    },
+    "ETH/USD 150d": {
+      "sum_simple_return": 0.09114808971912831,
+      "time_long": 0.30752688172043013,
+      "sharpe_of_slice": 1.01297901510069,
+      "share_of_total": 0.05459644937456191
+    },
+    "ETH/USD 250d": {
+      "sum_simple_return": 0.07217106947055513,
+      "time_long": 0.3473118279569892,
+      "sharpe_of_slice": 0.8004644443503213,
+      "share_of_total": 0.043229475821150935
+    },
+    "ETH/USD 360d": {
+      "sum_simple_return": 0.08143351154028146,
+      "time_long": 0.2817204301075269,
+      "sharpe_of_slice": 0.9740794257505319,
+      "share_of_total": 0.04877755094925206
+    }
+  }
+}

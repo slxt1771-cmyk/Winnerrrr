@@ -246,3 +246,17 @@ None of these is a stop signal by itself. The stop criteria are only the three i
 - **Criterion 2 (drawdown) is well calibrated:** a real edge almost never trips it by chance.
 - **Criterion 1 (Sharpe < 0 at 6 months) is not:** a strategy that is exactly as good as the walk-forward says gets stopped about **1 time in 3** through noise alone. Conversely, a strategy with zero edge passes it about half the time. Six months is too short for a Sharpe test to separate the two.
 - **Nothing is changed.** The pre-registered criteria stand unless the owner amends them. Any amendment must happen **before live trading starts** (while no live data exists, so it can't be tuned to results), as a versioned change with the reason logged. See DECISIONS D-017.
+
+---
+
+## Addendum: where the return comes from (2026-12-10)
+
+Gross P&L attribution by asset × lookback (`research/attribution.py`), evaluation start → 2024, before costs and caps. Descriptive only.
+
+| Lookback | 20d | 30d | 60d | 90d | 150d | 250d | 360d |
+|---|---|---|---|---|---|---|---|
+| Share of gross P&L | 16% | 17% | 15% | 15% | 12% | 12% | 13% |
+
+- **No single lookback carries the strategy.** All 14 asset × lookback slices are profitable on their own (slice Sharpe 0.80–1.56). The ensemble isn't hiding one lucky parameter behind six passengers.
+- BTC contributes 56% and ETH 44%. ETH's long lookbacks are the weakest slices (Sharpe 0.8–1.0) but still positive.
+- Live use: if live results ever diverge from the backtest, compare this attribution on live fills first. A divergence concentrated in one lookback points to an implementation problem, not a market regime change.
