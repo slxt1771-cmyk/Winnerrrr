@@ -80,7 +80,8 @@ def snapshot_row(symbol: str, book: dict, now_utc: float) -> dict:
 
 def _connect(db: Path) -> sqlite3.Connection:
     db.parent.mkdir(parents=True, exist_ok=True)
-    con = sqlite3.connect(db)
+    con = sqlite3.connect(db, timeout=30)
+    con.execute("PRAGMA journal_mode=WAL")   # heatmap/measured-cost reads never block logging
     cols = ["ts REAL", "book_ts TEXT", "symbol TEXT", "bid REAL", "ask REAL", "mid REAL", "spread_bps REAL",
             "n_bid_levels INT", "n_ask_levels INT"]
     cols += [f"{s}_depth_{b} REAL" for b in DEPTH_BPS for s in ("bid", "ask")]

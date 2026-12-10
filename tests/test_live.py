@@ -730,3 +730,23 @@ def test_client_order_ids_unique_across_restart(tmp_path):
     assert ex2.rebalance("BTC/USD", 0.001, 50000.0, "c1", {"BTC/USD": 0.1}).status == "done"
     ids = [r["client_id"] for r in st.con.execute("SELECT client_id FROM orders")]
     assert len(ids) == len(set(ids)) == 2
+
+
+def test_open_reader_does_not_block_bot_writes_and_backup_sees_wal(tmp_path):
+    """WAL mode: a report/status read in progress must not make a fill-time write fail, and an
+    online backup must include writes still sitting in the -wal file."""
+    import sqlite3
+    st = Store(tmp_path / "b.sqlite")
+    st.con.execute("PRAGMA busy_timeout=500")        # fail fast if it ever blocks again
+    st.event("info", "seed")
+    reader = sqlite3.connect(tmp_path / "b.sqlite", isolation_level=None)
+    reader.execute("BEGIN")
+    reader.execute("SELECT * FROM events").fetchall()
+    st.record_fill(ts="t", cycle="c", symbol="BTC/USD", side="buy", intended_price=1.0, order_price=1.0,
+                   fill_price=1.0, qty=0.5, notional=0.5, fee_est=0.0, fee_asset="BTC", liquidity="taker",
+                   spread_bps=1.0, requotes=0, client_id="x", broker_id="y")
+    reader.execute("COMMIT")
+    assert (tmp_path / "b.sqlite-wal").exists()
+    dst = sqlite3.connect(tmp_path / "copy.sqlite")
+    sqlite3.connect(tmp_path / "b.sqlite").backup(dst)
+    assert dst.execute("SELECT COUNT(*) FROM fills").fetchone()[0] == 1

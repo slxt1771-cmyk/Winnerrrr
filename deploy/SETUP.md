@@ -30,6 +30,9 @@ A halt never clears itself. While halted the bot still lets trend exits (sells) 
 
 To clear: fix the cause, then `rm state/<book>.HALT` (and `state/<book>.HALT.rejections` for a rejection halt), then `sudo systemctl restart trendbot-runner`. Every halt and every clearance belongs in your own notes. They are part of the track record.
 
+## Copying or restoring a database
+State DBs run in SQLite WAL mode: recent writes can sit in `state/<book>.sqlite-wal` until checkpointed. Never copy a `.sqlite` file on its own while the bot runs; use the daily copies in `backups/` (made with SQLite's online backup, which includes the WAL). To restore: stop the service, delete `state/<book>.sqlite`, `-wal` and `-shm`, copy the backup in as `state/<book>.sqlite`, start.
+
 ## Deposits and withdrawals
 Record every transfer, or the bot and the reports treat it as profit or loss (D-022):
 `.venv/bin/python -m bot.cashflow --book daily --amount 500 --note "top-up"` (negative for a withdrawal), **after** it shows in the Alpaca account. An unrecorded withdrawal can trigger a `drawdown`/`daily loss` halt: record it, then clear the halt. Keep the bot's account for the bot only: a manual trade causes a `state mismatch` halt.

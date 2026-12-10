@@ -51,7 +51,12 @@ class Store:
     def __init__(self, path: Path | str):
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.con = sqlite3.connect(self.path)
+        self.con = sqlite3.connect(self.path, timeout=30)
+        # WAL: readers (bot.status, reports, backups) never block the runner's writes and vice
+        # versa; in the default rollback mode an open read made a fill-time write fail with
+        # "database is locked". synchronous stays FULL: the trade log favours durability.
+        self.con.execute("PRAGMA journal_mode=WAL")
+        self.con.execute("PRAGMA synchronous=FULL")
         self.con.row_factory = sqlite3.Row
         self.con.executescript(SCHEMA)
         self.con.commit()
