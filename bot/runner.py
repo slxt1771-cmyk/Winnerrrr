@@ -469,7 +469,10 @@ def tick(books: list[Book], now: datetime, loop: LoopState, data_fn: Callable, s
          sleep: Callable[[float], None] = time.sleep) -> None:
     """One pass of the main loop (every ~30 s): due cycles, backoff, sim persistence, watchdog."""
     from bot.broker.sim import SimBroker
-    for b in books:
+    # Simulated books first: they finish in seconds, while a real book's passive window can take
+    # 30+ minutes per asset. Otherwise the shadow 4h book's 00:00 bar would be filled up to an
+    # hour late, biasing the slippage the 4h-vs-daily comparison looks at.
+    for b in sorted(books, key=lambda x: not isinstance(x.broker, SimBroker)):
         if now < loop.retry_after.get(b.name, now):
             continue
         # wait for bar close + 2 minutes before processing (CLAUDE.md §6)

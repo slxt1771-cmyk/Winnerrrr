@@ -880,3 +880,23 @@ def test_large_move_needs_venue_confirmation(tmp_path, two_assets, venue_confirm
     else:
         assert status == "halted: unconfirmed bar" and bk.risk.halted and len(broker.orders) == n_orders
         assert "unconfirmed large move on BTC/USD" in bk.risk.halt_file.read_text()
+
+
+def test_tick_runs_simulated_books_before_the_real_one(tmp_path, monkeypatch):
+    import bot.runner as r
+    from bot.monitor.alerts import Alerter
+    order = []
+    monkeypatch.setattr(r, "run_cycle", lambda b, now, data_fn, sleep: order.append(b.name) or "up-to-date")
+    q = lambda s: Quote(99.0, 101.0, datetime.now(UTC))   # noqa: E731
+
+    class FakeReal:                                       # anything that is not a SimBroker
+        def get_account(self):
+            return SimBroker(1000, q).get_account()
+    mk = lambda name, broker: Book(name, "daily", ["BTC/USD"], {"BTC/USD": 0.5}, broker,  # noqa: E731
+                                   Store(tmp_path / f"{name}.sqlite"), RiskManager(tmp_path / f"{name}.HALT"),
+                                   Alerter(name, topic="", heartbeat_url="", heartbeat_file=tmp_path / "hb"))
+    books = [mk("daily", SimBroker(1000, q)), mk("h4", SimBroker(1000, q))]
+    books[0].broker = FakeReal()
+    now = datetime(2026, 1, 2, 0, 5, tzinfo=UTC)
+    r.tick(books, now, r.LoopState(), data_fn=None, skew_fn=lambda: 0.0, sleep=lambda s: None)
+    assert order == ["h4", "daily"]
