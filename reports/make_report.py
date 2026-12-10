@@ -126,8 +126,19 @@ def build(db: Path, days: int = 7, now: datetime | None = None) -> str:
     wk = e[e.index >= since]
     start_idx = float(wk.iloc[0]) if len(wk) else float(e.iloc[0])
     net_flows = float(flows["amount"].sum()) if not flows.empty else 0.0
+    fts = pd.to_datetime(flows["ts"], utc=True, format="ISO8601") if not flows.empty else pd.Series(dtype="datetime64[ns, UTC]")
+
+    def pnl_since(i0: int) -> float:
+        """Dollar P&L from snapshot i0 to the last one, excluding owner flows in between."""
+        t0 = eq["ts"].iloc[i0]
+        f = float(flows["amount"][(fts > t0).to_numpy()].sum()) if len(fts) else 0.0
+        return float(raw.iloc[-1] - raw.iloc[i0]) - f
+    in_win = (eq["ts"] >= since).to_numpy().nonzero()[0]
+    win_pnl = pnl_since(int(in_win[0])) if len(in_win) else 0.0
     lines += ["## Equity",
-              f"- Equity: **${raw.iloc[-1]:,.2f}** (window return {e.iloc[-1] / start_idx - 1:+.2%}, net of deposits/withdrawals)",
+              f"- Equity: **${raw.iloc[-1]:,.2f}** (window return {e.iloc[-1] / start_idx - 1:+.2%}, net P&L "
+              f"{win_pnl:+,.2f} USD; both net of deposits/withdrawals and of all costs)",
+              f"- Net P&L since inception: {pnl_since(0):+,.2f} USD",
               f"- Since inception: {e.iloc[-1] / e.iloc[0] - 1:+.2%} time-weighted from ${raw.iloc[0]:,.2f}"
               + (f"; net owner cash flows {net_flows:+,.2f}" if net_flows else "")
               + f"; daily Sharpe {daily_sharpe(e):.2f} (noisy until many months of data)",

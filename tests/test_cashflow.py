@@ -77,6 +77,7 @@ def test_report_uses_flow_neutral_equity(tmp_path):
     st.con.commit()
     txt = build(tmp_path / "daily.sqlite", days=30, now=datetime(2026, 1, 5, tzinfo=timezone.utc))
     assert "Since inception: +21.00% time-weighted" in txt and "net owner cash flows +1,000.00" in txt
+    assert "Net P&L since inception: +310.00 USD" in txt          # 2310 - 1000 - 1000 deposited
 
 
 def test_report_survives_mixed_iso_timestamps(tmp_path):
