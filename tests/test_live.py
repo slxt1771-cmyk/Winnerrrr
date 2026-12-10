@@ -274,3 +274,16 @@ def test_alert_dedupe(tmp_path):
     a("critical", "HALT: x", now=t0 + timedelta(minutes=6))  # criticals always sent
     a("error", "boom", now=t0 + timedelta(minutes=31))      # window passed
     assert [lvl for lvl, _ in a.sent] == ["error", "critical", "critical", "error"]
+
+
+@pytest.mark.parametrize("seed", [11, 12, 13])
+def test_runner_fuzz_no_false_halts(tmp_path, seed):
+    """Random markets through the full live pipeline: positions always reconcile, cash never
+    goes negative, and no kill switch fires on a calm synthetic market."""
+    assets = {"BTC/USD": make_hourly(700, seed=seed), "ETH/USD": make_hourly(700, seed=seed + 100) * 0.05}
+    bk, broker, clock, statuses, _ = _run_days(tmp_path, assets, 80, name=f"f{seed}")
+    assert all(s.startswith("processed") for s in statuses)
+    assert broker.cash >= -1e-6
+    assert bk.store.get("ledger") == broker.get_positions()
+    if bk.risk.halted:  # only a genuine equity kill switch is acceptable here
+        assert "drawdown" in bk.risk.halt_file.read_text() or "daily loss" in bk.risk.halt_file.read_text()
