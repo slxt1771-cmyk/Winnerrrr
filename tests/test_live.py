@@ -247,3 +247,12 @@ def test_weekly_report_builds(tmp_path, two_assets):
     bk, broker, clock, _, _ = _run_days(tmp_path, two_assets, 40)
     text = build(tmp_path / "t.sqlite", days=400, now=clock())
     assert "Equity" in text and "Fills:" in text and "Not halted." in text
+
+
+def test_executor_zero_min_order_size_reports_done(tmp_path):
+    clock = Clock(datetime(2026, 1, 1, tzinfo=UTC))
+    rules = AssetRules(min_order_size=0.0, min_trade_increment=1e-9, price_increment=0.01)
+    b = SimBroker(1000, quote_fn_factory({"BTC/USD": 50000.0}, clock), fill_limits=True, rules=rules)
+    res = Executor(b, RiskManager(tmp_path / "h", clock=clock), Store(tmp_path / "s.sqlite"),
+                   clock=clock, sleep=clock.sleep).rebalance("BTC/USD", 0.01, 50000.0, "c1", {"BTC/USD": 0.5})
+    assert res.status == "done" and len(b.orders) == 1

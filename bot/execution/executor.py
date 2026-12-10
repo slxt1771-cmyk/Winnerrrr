@@ -94,8 +94,12 @@ class Executor:
             return res
 
         intended, remaining, requotes = qty, qty, 0
+
+        def left(rem: float) -> bool:  # anything still worth (and allowed) to trade?
+            return rem > 1e-12 and rem >= rules.min_order_size
+
         start = self.clock()
-        while remaining >= rules.min_order_size and self.clock() - start < self.max_passive:
+        while left(remaining) and self.clock() - start < self.max_passive:
             q = self.b.get_quote(symbol)
             if self.risk.check_quote_fresh(q.ts):  # can't price safely on stale data, either side
                 res.status, res.note = "blocked", "stale quote"
@@ -133,7 +137,7 @@ class Executor:
                          requotes, cid, st.filled_qty)
             remaining = round_down(intended - res.filled_qty, rules.min_trade_increment)
 
-        if remaining >= rules.min_order_size:  # passive window over: take liquidity
+        if left(remaining):  # passive window over: take liquidity
             q = self.b.get_quote(symbol)
             chk = self.risk.approve_order(side, remaining, intended, None, q.mid, post_trade_weights)
             if not chk.ok:
@@ -159,7 +163,7 @@ class Executor:
             self._record(res, symbol, side, st, cycle, intended_price, None, "taker", q.spread_bps,
                          requotes, cid, st.filled_qty)
             remaining = round_down(intended - res.filled_qty, rules.min_trade_increment)
-        res.status = "done" if remaining < rules.min_order_size else "partial"
+        res.status = "partial" if left(remaining) else "done"
         return res
 
 
