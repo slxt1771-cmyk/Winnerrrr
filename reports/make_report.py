@@ -1,6 +1,6 @@
 """Weekly performance report from a book's trade log, net of all costs (CLAUDE.md §10).
 Usage: python -m reports.make_report --book daily [--days 7] [--notify]
-Writes research/output/report_<book>_<date>.md and prints it. --notify pushes a short summary
+Writes <state-dir>/reports/report_<book>_<date>.md and prints it. --notify pushes a short summary
 (equity, window change, drawdown, fills, halt state) through the normal alert channel."""
 from __future__ import annotations
 
@@ -140,7 +140,8 @@ def main() -> None:
     ap.add_argument("--notify", action="store_true", help="push a short summary via ALERT_NTFY_TOPIC")
     args = ap.parse_args()
     text = build(Path(args.state_dir) / f"{args.book}.sqlite", args.days)
-    out = Path("research/output") / f"report_{args.book}_{datetime.now(timezone.utc):%Y%m%d}.md"
+    # live reports sit with the live state (git-ignored; regenerable from the backed-up DB)
+    out = Path(args.state_dir) / "reports" / f"report_{args.book}_{datetime.now(timezone.utc):%Y%m%d}.md"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(text)
     print(text)
