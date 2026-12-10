@@ -61,6 +61,11 @@ def main() -> None:
                   f"peak ${s.get('peak_equity', 0):,.2f}")
         n_fills = s.con.execute("SELECT COUNT(*) FROM fills").fetchone()[0]
         print(f"   fills logged: {n_fills}")
+        flows = s.cashflows_after(0)
+        if flows:
+            pending = len(s.cashflows_after(s.get("cashflow_applied_id", 0)))
+            print(f"   owner cash flows: {len(flows)} recorded, net {sum(f['amount'] for f in flows):+,.2f}"
+                  + (f", {pending} pending (applied at the next cycle)" if pending else ""))
         for e in s.con.execute("SELECT ts, level, message FROM events WHERE level != 'info' "
                                "ORDER BY rowid DESC LIMIT 3"):
             print(f"   {e['level']}: {e['message'][:100]} ({e['ts'][:16]})")
