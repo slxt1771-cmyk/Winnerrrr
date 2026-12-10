@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+import os
 import time
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
@@ -249,6 +250,23 @@ def build_books(cfg: dict, state_dir: Path, dry_run: bool = False) -> list[Book]
     return books
 
 
+def acquire_lock(state_dir: Path):
+    """Exactly one runner per state directory. Two runners (say the systemd service plus a manual
+    `--once`) would both act on the same signal and double the orders. The OS releases the lock
+    when the process dies, so a crash never leaves a stale lock behind."""
+    import fcntl
+    state_dir.mkdir(parents=True, exist_ok=True)
+    fh = open(state_dir / "runner.lock", "w")  # noqa: SIM115 - must stay open for the process lifetime
+    try:
+        fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        fh.close()
+        raise SystemExit(f"another runner already holds {state_dir / 'runner.lock'}; refusing to start") from None
+    fh.write(str(os.getpid()))
+    fh.flush()
+    return fh
+
+
 def main() -> None:
     from bot.broker.sim import SimBroker
     from bot.data.live import refresh_bars
@@ -261,6 +279,7 @@ def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
     cfg = yaml.safe_load(Path(args.config).read_text())
     state_dir = Path(cfg["paths"]["state_dir"]) / ("dryrun" if args.dry_run else "")
+    _lock = acquire_lock(state_dir)  # noqa: F841 - held until the process exits
     books = build_books(cfg, state_dir, dry_run=args.dry_run)
     last_watch = datetime.min.replace(tzinfo=timezone.utc)
     retry_after: dict[str, datetime] = {}   # per-book backoff after a failed cycle

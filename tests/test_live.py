@@ -488,3 +488,12 @@ def test_report_context_line():
     e = pd.Series([1000.0] * 10 + [1100.0] + [1050.0] * 89, index=ts)
     (line,) = context_lines(e)
     assert "89 days since the last equity high" in line and "longest 937" in line
+
+
+def test_second_runner_refuses_to_start(tmp_path):
+    from bot.runner import acquire_lock
+    first = acquire_lock(tmp_path)
+    with pytest.raises(SystemExit, match="another runner"):
+        acquire_lock(tmp_path)
+    first.close()                       # process exit / crash releases it
+    acquire_lock(tmp_path).close()
