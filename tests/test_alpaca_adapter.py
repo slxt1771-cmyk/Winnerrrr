@@ -140,3 +140,19 @@ def test_phase0_check_reports_instead_of_crashing(broker):
     broker.trading.asset_calls.clear()
     out = run_checks(_check_broker(broker, tradable=False))
     assert out["verdict"] == "FAIL" and "BTC/USD is not tradable" in out["problems"]
+
+
+def test_http_requests_have_a_timeout(monkeypatch):
+    import requests
+    seen = []
+
+    def fake_send(self, prep, **kw):
+        seen.append(kw.get("timeout"))
+        r = requests.Response()
+        r.status_code, r._content = 200, b"{}"
+        return r
+    monkeypatch.setattr(requests.Session, "send", fake_send)
+    b = AlpacaBroker("key", "secret", paper=True)
+    b.trading._session.request("GET", "https://paper-api.alpaca.markets/v2/account")
+    b.data._session.request("GET", "https://data.alpaca.markets/v1beta3/crypto/us/latest/quotes")
+    assert seen == [(10, 30), (10, 30)]

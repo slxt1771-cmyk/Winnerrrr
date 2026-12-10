@@ -34,6 +34,22 @@ def _norm(symbol: str) -> str:
     return symbol if "/" in symbol else f"{symbol[:-3]}/{symbol[-3:]}"
 
 
+HTTP_TIMEOUT = (10, 30)   # (connect, read) seconds
+
+
+def _default_timeout(session, timeout=HTTP_TIMEOUT) -> None:
+    """alpaca-py 0.45 sends every request with no timeout, so one half-open connection (router
+    reboot, Wi-Fi change) would block the runner forever: systemd only restarts processes that
+    exit. A timeout turns that into an ordinary error; an order whose submit timed out is found
+    again by client id (intent is recorded before submission)."""
+    orig = session.request
+
+    def request(method, url, **kw):
+        kw.setdefault("timeout", timeout)
+        return orig(method, url, **kw)
+    session.request = request
+
+
 class AlpacaBroker(Broker):
     name = "alpaca"
 
@@ -48,6 +64,8 @@ class AlpacaBroker(Broker):
         self.paper = paper
         self.trading = TradingClient(api_key, secret_key, paper=paper)
         self.data = CryptoHistoricalDataClient(api_key, secret_key)
+        for client in (self.trading, self.data):
+            _default_timeout(client._session)
 
     # -- account / positions
     def get_account(self) -> Account:
