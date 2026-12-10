@@ -20,6 +20,14 @@ as_bot() { sudo -u trendbot -H bash -c "cd $DIR && $1"; }
 if [ ! -d "$DIR/.git" ]; then
   sudo -u trendbot -H git clone "$REPO_URL" "$DIR"
 fi
+# Files the bot rewrites (data/MANIFEST.json after fetch_data, research outputs) would make the
+# pull fail with a cryptic git error; say which ones instead and stop.
+dirty=$(as_bot "git status --porcelain --untracked-files=no")
+if [ -n "$dirty" ]; then
+  echo "Local changes to tracked files block the update:"; echo "$dirty"
+  echo "Keep a copy if you need them, then: sudo -u trendbot git -C $DIR stash (or checkout -- <file>)"
+  exit 1
+fi
 as_bot "git fetch origin $BRANCH && git checkout $BRANCH && git pull --ff-only origin $BRANCH"
 as_bot "[ -d .venv ] || python3 -m venv .venv"
 as_bot ".venv/bin/pip install -q -c constraints.txt -e '.[dev,live]'"
