@@ -316,8 +316,50 @@ def watchdog(book: Book, now: datetime) -> None:
 
 # --------------------------------------------------------------------------- wiring
 
+def validate_config(cfg: dict) -> list[str]:
+    """Problems in config/settings.yaml that would otherwise surface as a failing-cycle loop at
+    00:02 UTC (or worse, two books trading one account). Empty list = OK."""
+    import re
+
+    from bot.data.historical import TO_COINBASE
+    probs: list[str] = []
+    live = set(cfg.get("universe", {}).get("live", []))
+    books = cfg.get("books") or []
+    if not books:
+        return ["no books configured"]
+    names = [b.get("name") for b in books]
+    if len(set(names)) != len(names):
+        probs.append(f"duplicate book names {names}")
+    if sum(1 for b in books if b.get("broker") == "alpaca_paper") > 1:
+        probs.append("more than one alpaca_paper book: they would trade the same account's positions")
+    for b in books:
+        n = b.get("name") or "?"
+        if not re.fullmatch(r"[a-z0-9_]+", str(n)):
+            probs.append(f"{n}: name must be lowercase letters, digits, _ (used in file names)")
+        if b.get("variant") not in BAR_LEN:
+            probs.append(f"{n}: variant {b.get('variant')!r} not in {sorted(BAR_LEN)}")
+        if b.get("broker") not in ("alpaca_paper", "sim"):
+            probs.append(f"{n}: broker {b.get('broker')!r} not supported (live trading is not enabled in v1.0)")
+        assets, alloc = b.get("assets") or [], b.get("alloc") or {}
+        if not assets:
+            probs.append(f"{n}: no assets")
+        unknown = [a for a in assets if a not in TO_COINBASE]
+        if unknown:
+            probs.append(f"{n}: unknown symbols {unknown} (known: {sorted(TO_COINBASE)})")
+        if set(alloc) != set(assets):
+            probs.append(f"{n}: alloc keys {sorted(alloc)} must match assets {sorted(assets)}")
+        if any(not isinstance(v, (int, float)) or v <= 0 for v in alloc.values()) or sum(alloc.values()) > 1 + 1e-9:
+            probs.append(f"{n}: alloc values must be > 0 and sum to <= 1 (got {alloc})")
+        if b.get("broker") == "alpaca_paper" and not set(assets) <= live:
+            probs.append(f"{n}: alpaca_paper book trades {sorted(set(assets) - live)} outside universe.live")
+    return probs
+
+
 def build_books(cfg: dict, state_dir: Path, dry_run: bool = False) -> list[Book]:
     """dry_run: every book uses a SimBroker on keyless live Alpaca quotes (no account needed)."""
+    probs = validate_config(cfg)
+    if probs:
+        raise SystemExit("config/settings.yaml problems:\n  " + "\n  ".join(probs))
     from bot.broker.sim import SimBroker
     from bot.data.live import keyless_quote
     books, quote_src = [], None

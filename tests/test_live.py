@@ -827,3 +827,24 @@ def test_evaluator_reads_runner_db(run200):
     assert res["verdict"] in ("NOT_YET", "CONTINUE", "STOP") and res["closed_submodel_trades"] >= 0
     assert set(res["asset_round_trips"]) <= set(bk.assets)
     print(res)
+
+
+def test_config_validation():
+    import copy
+    from pathlib import Path
+
+    import yaml
+
+    from bot.runner import validate_config
+    cfg = yaml.safe_load(Path("config/settings.yaml").read_text())
+    assert validate_config(cfg) == []                       # the shipped config is valid
+    bad = copy.deepcopy(cfg)
+    bad["books"][1]["broker"] = "alpaca_paper"              # two books on one account
+    bad["books"][2].update(broker="alpaca_paper")           # and SOL on Alpaca
+    bad["books"][0]["assets"] = ["BTC/USDT", "ETH/USD"]
+    bad["books"][0]["alloc"] = {"BTC/USDT": 0.6, "ETH/USD": 0.6}
+    bad["books"][1]["variant"] = "1h"
+    probs = "\n".join(validate_config(bad))
+    for frag in ("more than one alpaca_paper", "unknown symbols ['BTC/USDT']", "sum to <= 1",
+                 "variant '1h'", "outside universe.live"):
+        assert frag in probs, frag
