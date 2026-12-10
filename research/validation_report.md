@@ -28,7 +28,7 @@ Details follow, in the order they were produced.
 - **Status:** A1–A3 **pass**. A4 (holdout) is **pending**.
 
 ## Provisional inputs (results will be re-run when these are measured)
-- **Half-spread** is assumed to be 0.10% per side. The spread logger has not run yet. Alpaca's BTC/USD hourly volume looked very thin in a spot check, so this assumption may be optimistic.
+- **Half-spread** is assumed to be 0.10% per side. *Update 2026-12-10:* about 4 hours of Alpaca book logging (2026-12-09 22:25 → 12-10 02:06 UTC, evening hours only) show median spreads of 2.7 bps for BTC/USD, 2.8 bps for ETH/USD and 8.5 bps for SOL/USD. That is a half-spread of ~1.4 bps for BTC/ETH, so the 10 bps assumption looks conservative. It stays until ≥ 7 days cover every hour and weekday (prereg §5).
 - **Alpaca fees** (0.25% taker) are as stated in RESEARCH.md. They have not been verified against Alpaca's fee page.
 - **Base cost:** 0.40% per side, taker assumed on every fill.
 
