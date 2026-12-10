@@ -1,0 +1,11 @@
+[Unit]
+Description=Weekly trend bot performance report (net of all costs) + phone summary
+
+[Service]
+Type=oneshot
+User=trendbot
+WorkingDirectory=/opt/Winnerrrr
+EnvironmentFile=/opt/Winnerrrr/.env
+ExecStart=/opt/Winnerrrr/.venv/bin/python -m reports.make_report --book daily --notify
+ExecStart=/opt/Winnerrrr/.venv/bin/python -m reports.make_report --book h4_shadow
+ExecStart=/opt/Winnerrrr/.venv/bin/python -m reports.make_report --book sol_shadow

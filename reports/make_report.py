@@ -1,6 +1,7 @@
 """Weekly performance report from a book's trade log, net of all costs (CLAUDE.md §10).
-Usage: python -m reports.make_report --book daily [--days 7]
-Writes research/output/report_<book>_<date>.md and prints it."""
+Usage: python -m reports.make_report --book daily [--days 7] [--notify]
+Writes research/output/report_<book>_<date>.md and prints it. --notify pushes a short summary
+(equity, window change, drawdown, fills, halt state) through the normal alert channel."""
 from __future__ import annotations
 
 import argparse
@@ -17,6 +18,8 @@ from bot.risk.manager import MAX_DAILY_LOSS, MAX_DRAWDOWN
 
 def build(db: Path, days: int = 7, now: datetime | None = None) -> str:
     now = now or datetime.now(timezone.utc)
+    if not db.exists():  # book never ran yet: say so instead of creating an empty DB and crashing
+        return f"# Weekly report: {db.stem}\nNo state database at {db} yet."
     con = sqlite3.connect(db)
     eq = pd.read_sql("SELECT * FROM equity", con, parse_dates=["ts"])
     fills = pd.read_sql("SELECT * FROM fills", con, parse_dates=["ts"])
@@ -61,17 +64,31 @@ def build(db: Path, days: int = 7, now: datetime | None = None) -> str:
     return "\n".join(lines)
 
 
+def summary(text: str) -> str:
+    """One-paragraph phone summary pulled from the report's bullet lines."""
+    keep = [ln[2:] for ln in text.splitlines()
+            if ln.startswith(("- Equity:", "- Drawdown", "- Fills:", "- Fees"))]
+    if "No fills this window" in text:
+        keep.append("No fills this window.")
+    keep.append(next((ln for ln in text.splitlines() if ln.startswith(("**HALTED", "Not halted"))), ""))
+    return "Weekly: " + " | ".join(k.replace("**", "") for k in keep if k)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--book", default="daily")
     ap.add_argument("--days", type=int, default=7)
     ap.add_argument("--state-dir", default="state")
+    ap.add_argument("--notify", action="store_true", help="push a short summary via ALERT_NTFY_TOPIC")
     args = ap.parse_args()
     text = build(Path(args.state_dir) / f"{args.book}.sqlite", args.days)
     out = Path("research/output") / f"report_{args.book}_{datetime.now(timezone.utc):%Y%m%d}.md"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(text)
     print(text)
+    if args.notify:
+        from bot.monitor.alerts import Alerter
+        Alerter(args.book, heartbeat_file=Path(args.state_dir) / "heartbeat_report")("info", summary(text))
 
 
 if __name__ == "__main__":

@@ -1,0 +1,10 @@
+[Unit]
+Description=Run trend bot weekly report Monday morning
+
+[Timer]
+# 14:17 UTC Monday = early morning in Denver; off the hour to avoid the :00 crowd.
+OnCalendar=Mon *-*-* 14:17:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target

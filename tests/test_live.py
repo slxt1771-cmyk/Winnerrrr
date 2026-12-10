@@ -248,6 +248,15 @@ def test_weekly_report_builds(tmp_path, two_assets):
     assert "Equity" in text and "Fills:" in text and "Not halted." in text
 
 
+def test_weekly_report_summary_and_missing_db(tmp_path, two_assets):
+    from reports.make_report import build, summary
+    bk, broker, clock, _, _ = _run_days(tmp_path, two_assets, 40)
+    s = summary(build(tmp_path / "t.sqlite", days=400, now=clock()))
+    assert s.startswith("Weekly: Equity:") and "Drawdown" in s and s.endswith("Not halted.") and "**" not in s
+    missing = tmp_path / "never_ran.sqlite"
+    assert "No state database" in build(missing) and not missing.exists()
+
+
 def test_executor_zero_min_order_size_reports_done(tmp_path):
     clock = Clock(datetime(2026, 1, 1, tzinfo=UTC))
     rules = AssetRules(min_order_size=0.0, min_trade_increment=1e-9, price_increment=0.01)
