@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trend bot trade explorer</title>
+<meta name="claude:search" content="An interactive explorer of a backtested crypto trend-following strategy on daily BTC and ETH prices. Pick a coin and a rule, step through each simulated trade, and see the buy trigger, trailing stop, position size and account value on linked charts. Looks like a clean black-and-white timetable with blue buy and red sell markers. Also called a backtest viewer or trade replay.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: clinical, honest; a research instrument, not a sales page.
+   IDEA: a Swiss railway timetable for trades: when the bot boarded, where the stop was, when it got off.
+   PICTURE: a large log price chart with the buy trigger, the trailing stop and every order, linked to size + account charts.
+   COLOUR and TYPE: white/black, signal red for sells and stops, one blue for buys, one grey; Archivo wide for numerals.
+   LAYOUT: strict left edge, key figures hanging large, controls in one row, charts stacked, trade table below. */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e0e0e);--ink:light-dark(#111,#eee);--mute:light-dark(#6b6b6b,#9a9a9a);
+--rule:light-dark(#e3e3e3,#2a2a2a);--red:light-dark(#e4002b,#ff4d5e);--blue:light-dark(#1f6fd1,#4c95ee);
+--hold:light-dark(rgba(31,111,209,.10),rgba(76,149,238,.16));--panel:light-dark(#f5f5f5,#171717)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Archivo,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px);max-width:1340px;margin:0 auto}
+h1{font-size:clamp(28px,4.2vw,46px);line-height:1.05;font-weight:800;font-stretch:112%;margin:0 0 10px;text-wrap:balance;border-top:6px solid var(--ink);padding-top:18px}
+.lede{color:var(--mute);max-width:70ch;margin:0}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;margin-top:26px;border-top:1px solid var(--rule)}
+.kpi{padding:14px 16px 4px 0}.kpi b{display:block;font-size:clamp(24px,3.2vw,36px);font-weight:800;font-stretch:112%;line-height:1.1;white-space:nowrap}
+.kpi span{color:var(--mute);font-size:14px}
+.ctl{display:flex;flex-wrap:wrap;gap:10px 22px;align-items:end;margin:28px 0 14px;padding-top:14px;border-top:1px solid var(--rule)}
+.grp{display:flex;flex-direction:column;gap:4px}.grp>label{font-size:13px;color:var(--mute)}
+.seg{display:flex;flex-wrap:wrap;border:1px solid var(--ink);border-radius:6px;overflow:hidden}
+.seg button{font:inherit;font-size:14px;background:none;color:var(--ink);border:0;border-right:1px solid var(--rule);padding:0 12px;min-height:40px;cursor:pointer}
+.seg button:last-child{border-right:0}.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg);font-weight:700}
+button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.step{display:flex;gap:6px}.step button{font:inherit;font-size:14px;min-height:40px;padding:0 14px;border:1px solid var(--ink);border-radius:6px;background:var(--bg);color:var(--ink);cursor:pointer}
+.main{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:24px;align-items:start}
+.fig{position:relative}.fig>svg{display:block;width:100%;height:100%;touch-action:pan-y}
+#f1{height:400px}#f2{height:130px}#f3{height:190px}
+.cap{font-size:13px;color:var(--mute);margin:14px 0 2px;display:flex;gap:14px;flex-wrap:wrap;align-items:center}
+.cap i{display:inline-block;width:18px;height:0;border-top:2px solid;vertical-align:middle;margin-right:5px}
+.cap i.d{border-top-style:dashed}.cap i.box{height:10px;border:0;background:var(--hold)}
+.cap .tri{font-style:normal;margin-right:4px}
+.story{background:var(--panel);border-radius:8px;padding:18px;font-size:15px;position:sticky;top:12px}
+.story h2{font-size:18px;margin:0 0 8px;font-weight:800;font-stretch:112%}.story p{margin:0 0 10px}
+.story .big{font-size:30px;font-weight:800;font-stretch:112%;line-height:1.1}
+.pos{color:var(--blue)}.neg{color:var(--red)}
+#tip{position:absolute;pointer-events:none;background:var(--bg);border:1px solid var(--ink);border-radius:6px;padding:8px 10px;font-size:13px;line-height:1.45;white-space:nowrap;display:none;z-index:5;box-shadow:0 4px 14px rgba(0,0,0,.12)}
+#tip b{font-size:14px}
+.axis text{fill:var(--mute);font-size:11px}.grid line{stroke:var(--rule)}
+table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
+th,td{padding:8px 10px;border-bottom:1px solid var(--rule);text-align:right;white-space:nowrap}
+th{font-size:13px;color:var(--mute);font-weight:600;border-bottom:2px solid var(--ink)}th:first-child,td:first-child{text-align:left}
+tbody tr{cursor:pointer}tbody tr:hover{background:var(--panel)}tr.sel{background:var(--hold)!important}
+.scroll{overflow:auto;max-height:420px}
+.rules{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:22px;margin-top:8px}
+.rules div{border-top:3px solid var(--ink);padding-top:10px}.rules b{display:block;font-size:30px;font-weight:800;font-stretch:112%;line-height:1}
+h3{font-size:22px;font-weight:800;font-stretch:112%;margin:34px 0 8px}
+.note{font-size:13px;color:var(--mute)}
+#load{color:var(--mute)}
+@media(max-width:980px){.main{grid-template-columns:minmax(0,1fr)}.story{position:static}}
+@media(max-width:600px){.seg button{flex:1 0 auto}.kpis,.rules{grid-template-columns:repeat(2,minmax(0,1fr))}#f1{height:300px}table{font-size:13px}th,td{padding:6px}}
+</style></head><body>
+<div class="band">
+<h1>How the trend bot trades: every simulated order, May 2017 – December 2024</h1>
+<p class="lede">Backtest of the pre-registered v1.0 rules on daily BTC and ETH closes, starting with $1,000 and paying 0.40% per buy or sell. Simulated, not live results. 2025 onwards is held back for a one-time final test.</p>
+<div class="kpis" id="kpis"></div>
+
+<div class="ctl">
+ <div class="grp"><label>Coin</label><div class="seg" id="cAsset"></div></div>
+ <div class="grp"><label>Rule (lookback in days)</label><div class="seg" id="cRule"></div></div>
+ <div class="grp"><label>Period</label><div class="seg" id="cRange"></div></div>
+ <div class="grp"><label>Step through trades</label><div class="step"><button id="prev">◀ Previous</button><button id="next">Next ▶</button></div></div>
+</div>
+
+<div class="main">
+ <div>
+  <div class="cap" id="cap1"></div>
+  <div class="fig" id="f1"><svg></svg></div>
+  <div class="cap"><span><i class="box"></i>Share of the whole account held in this coin (the bot's cap is 60%)</span></div>
+  <div class="fig" id="f2"><svg></svg></div>
+  <div class="cap"><span><i style="border-color:var(--ink)"></i>Bot account value</span><span><i style="border-color:var(--mute)" class="d"></i>Buy and hold 50/50, same $1,000</span><span>log scale</span></div>
+  <div class="fig" id="f3"><svg></svg></div>
+  <p class="note">Drag across a chart to zoom in; double-click to zoom back out. Hover for exact values.</p>
+ </div>
+ <aside class="story" id="story"><p id="load">Loading 2,791 days of data…</p></aside>
+</div>
+
+<h3>The four rules, in plain words</h3>
+<div class="rules">
+ <div><b>Buy</b>A rule buys when today's close is the highest close of its last N days. There are 7 copies per coin, with N = 20, 30, 60, 90, 150, 250 and 360.</div>
+ <div><b>Stop</b>The stop starts halfway between the N-day high and low. It moves up with that midpoint and never moves down.</div>
+ <div><b>Sell</b>When a close falls to or below the stop, that copy sells. The others decide for themselves.</div>
+ <div><b>Size</b>Each holding copy gets 0.25 ÷ the coin's volatility (max 100%), averaged over all 7 copies, times ½ because there are two coins. Calm markets get bigger positions.</div>
+</div>
+
+<h3 id="tTitle">Trades</h3>
+<p class="note" id="tNote"></p>
+<div class="scroll"><table id="tbl"><thead><tr><th>Rule</th><th>Bought</th><th>Price</th><th>Sold</th><th>Price</th><th>Days</th><th>Return</th><th>R</th></tr></thead><tbody></tbody></table></div>
+<p class="note">R = gain divided by the starting risk (entry price minus starting stop). Returns are the coin's price move while that copy held, before costs; the account-level result above includes all costs. Data: Coinbase hourly candles aggregated to UTC days by the project's own code.</p>
+</div>
+<div id="tip"></div>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const fmt$=v=>v==null?'–':'$'+(v>=1000?Math.round(v).toLocaleString('en-US'):v>=10?v.toFixed(2):v.toFixed(3));
+const pct=(v,d=1)=>(v>=0?'+':'')+(100*v).toFixed(d)+'%';
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const dlong=s=>{const[y,m,d]=s.split('-');return `${+d} ${MON[m-1]} ${y}`};
+let D,S={asset:'BTC/USD',rule:'all',i0:0,i1:0,sel:null,hover:null};
+
+fetch('data.json').then(r=>r.json()).then(j=>{D=j;init()}).catch(()=>{$('#load').textContent='Could not load data.json.'});
+
+function init(){
+ S.i1=D.dates.length-1;
+ const eq=D.equity,bh=D.buy_hold;
+ const dd=a=>{let p=-1e9,m=0;for(const v of a){p=Math.max(p,v);m=Math.min(m,v/p-1)}return m};
+ let inMkt=0;for(let i=0;i<D.dates.length;i++)if(D.assets['BTC/USD'].weight[i]+D.assets['ETH/USD'].weight[i]>0.001)inMkt++;
+ $('#kpis').innerHTML=[
+  [fmt$(eq.at(-1)),`bot, from $1,000 (buy and hold: ${fmt$(bh.at(-1))})`],
+  [pct(dd(eq),0),`worst drop from a peak (buy and hold: ${pct(dd(bh),0)})`],
+  [Math.round(100*inMkt/D.dates.length)+'%','of days holding any crypto at all'],
+  [D.fills.length.toString(),'orders over 7.6 years (entries, exits, resizes)']
+ ].map(([b,s])=>`<div class="kpi"><b>${esc(b)}</b><span>${esc(s)}</span></div>`).join('');
+ seg('#cAsset',[['BTC/USD','BTC'],['ETH/USD','ETH']],()=>S.asset,v=>{S.asset=v;S.sel=null;render()});
+ seg('#cRule',[['all','All 7'],...D.meta.lookbacks.map(n=>[String(n),String(n)])],()=>S.rule,v=>{S.rule=v;S.sel=null;render()});
+ const yr=y=>D.dates.findIndex(d=>d>=y);
+ const R=[['all','All',0,D.dates.length-1],['a','2017–18',0,yr('2019')-1],['b','2019–20',yr('2019'),yr('2021')-1],['c','2021–22',yr('2021'),yr('2023')-1],['d','2023–24',yr('2023'),D.dates.length-1]];
+ seg('#cRange',R.map(r=>[r[0],r[1]]),()=>{const m=R.find(r=>r[2]===S.i0&&r[3]===S.i1);return m?m[0]:''},v=>{const r=R.find(x=>x[0]===v);S.i0=r[2];S.i1=r[3];render()});
+ $('#prev').onclick=()=>step(-1);$('#next').onclick=()=>step(1);
+ addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return;if(e.key==='ArrowRight')step(1);if(e.key==='ArrowLeft')step(-1)});
+ for(const id of ['#f1','#f2','#f3'])hookFig($(id));
+ const ro=new ResizeObserver(()=>draw());ro.observe($('#f1'));
+ render();
+}
+function seg(sel,opts,get,set){const el=$(sel);el.innerHTML=opts.map(([v,l])=>`<button data-v="${esc(v)}">${esc(l)}</button>`).join('');
+ el.onclick=e=>{const b=e.target.closest('button');if(b)set(b.dataset.v)};el._sync=()=>{for(const b of el.children)b.setAttribute('aria-pressed',b.dataset.v===get())}}
+const trades=()=>D.assets[S.asset].trades.filter(t=>S.rule==='all'||String(t.n)===S.rule);
+function step(d){const T=trades();if(!T.length)return;let k=S.sel?T.indexOf(S.sel):-1;
+ if(k<0){const mid=(S.i0+S.i1)/2;k=d>0?T.findIndex(t=>t.e>=S.i0):T.length-1-[...T].reverse().findIndex(t=>t.e<=S.i1);if(k<0||k>=T.length)k=d>0?0:T.length-1}
+ else k=Math.max(0,Math.min(T.length-1,k+d));select(T[k])}
+function select(t){S.sel=t;const len=t.x-t.e,pad=Math.max(25,Math.round(len*.6));S.i0=Math.max(0,t.e-pad);S.i1=Math.min(D.dates.length-1,t.x+pad);render();
+ const row=document.querySelector('tr.sel');if(row)row.scrollIntoView({block:'nearest'})}
+function render(){for(const s of ['#cAsset','#cRule','#cRange'])$(s)._sync();draw();story();table()}
+
+/* ---------- charts ---------- */
+const PADL=58,PADR=12;
+function xs(W){return i=>PADL+(i-S.i0)/Math.max(1,S.i1-S.i0)*(W-PADL-PADR)}
+function xTicks(W){const n=S.i1-S.i0,out=[],x=xs(W);let lastX=-1e9;
+ const every=n>1500?12:n>500?3:n>150?1:0;
+ for(let i=S.i0;i<=S.i1;i++){const d=D.dates[i],m=+d.slice(5,7),dd=+d.slice(8);
+  if(every? (dd===1&&(m-1)%every===0) : (dd===1||dd===15)){const px=x(i);if(px-lastX<56)continue;lastX=px;
+   out.push([px,every>=12||m===1?(every>=3&&m!==1?MON[m-1]:d.slice(0,4)):(dd===1?MON[m-1]:'15 '+MON[m-1])])}}
+ return out}
+function logTicks(lo,hi){const out=[];for(let e=Math.floor(Math.log10(lo))-1;e<=Math.ceil(Math.log10(hi));e++)for(const m of [1,2,5]){const v=m*10**e;if(v>=lo&&v<=hi)out.push(v)}
+ if(out.length<3){out.length=0;for(let e=Math.floor(Math.log10(lo))-1;e<=Math.ceil(Math.log10(hi));e++)for(const m of [1,1.5,2,3,4,5,6,7,8])if(m*10**e>=lo&&m*10**e<=hi)out.push(m*10**e)}
+ return out}
+const kfmt=v=>v>=1000?'$'+(v/1000).toLocaleString('en-US')+'k':'$'+v;
+function axes(W,H,top,bot,yt){const x=xTicks(W);return `<g class="grid">${yt.map(([y])=>`<line x1="${PADL}" x2="${W-PADR}" y1="${y}" y2="${y}"/>`).join('')}</g>
+ <g class="axis">${yt.map(([y,l])=>`<text x="${PADL-6}" y="${y+4}" text-anchor="end">${esc(l)}</text>`).join('')}
+ ${W>420?x.map(([px,l])=>`<text x="${px}" y="${H-6}" text-anchor="middle">${esc(l)}</text>`).join(''):''}</g>`}
+const path=(pts)=>{let s='',on=false;for(const p of pts){if(p==null||!isFinite(p[1])){on=false;continue}s+=(on?'L':'M')+p[0].toFixed(1)+','+p[1].toFixed(1);on=true}return s};
+const stepPath=(pts)=>{let s='',on=false,py=0;for(const p of pts){if(p==null||!isFinite(p[1])){on=false;continue}if(on)s+='H'+p[0].toFixed(1)+'V'+p[1].toFixed(1);else s+='M'+p[0].toFixed(1)+','+p[1].toFixed(1);on=true}return s};
+
+function draw(){if(!D)return;drawPrice();drawWeight();drawEquity();drawHover()}
+function activeRule(){return S.rule!=='all'?S.rule:(S.sel?String(S.sel.n):null)}
+function drawPrice(){const f=$('#f1'),svg=f.firstElementChild,W=f.clientWidth,H=f.clientHeight,T=10,B=22;const A=D.assets[S.asset],x=xs(W);
+ const rule=activeRule(),sub=rule?A.sub[rule]:null;let lo=Infinity,hi=-Infinity;
+ for(let i=S.i0;i<=S.i1;i++){for(const v of [A.close[i],sub&&sub.hi[i],sub&&sub.stop[i]])if(v){lo=Math.min(lo,v);hi=Math.max(hi,v)}}
+ lo/=1.04;hi*=1.04;const y=v=>T+(Math.log(hi)-Math.log(v))/(Math.log(hi)-Math.log(lo))*(H-T-B);
+ const yt=logTicks(lo,hi).map(v=>[y(v),kfmt(v)]);
+ // holding bands
+ let bands='';const k=S.i1-S.i0+1,bw=(W-PADL-PADR)/Math.max(1,S.i1-S.i0);
+ if(sub){let s0=null;for(let i=S.i0;i<=S.i1+1;i++){const on=i<=S.i1&&sub.stop[i]!=null;if(on&&s0==null)s0=i;if(!on&&s0!=null){bands+=`<rect x="${x(s0)}" y="${T}" width="${Math.max(1,x(i-1)-x(s0)+bw)}" height="${H-T-B}" fill="var(--hold)"/>`;s0=null}}}
+ else{for(let i=S.i0;i<=S.i1;i++){const n=A.n_long[i];if(n)bands+=`<rect x="${x(i)-bw/2}" y="${T}" width="${bw+.6}" height="${H-T-B}" fill="var(--blue)" opacity="${(0.035*n).toFixed(3)}"/>`}}
+ const P=[];for(let i=S.i0;i<=S.i1;i++)P.push([x(i),A.close[i]?y(A.close[i]):NaN]);
+ let lines=`<path d="${path(P)}" fill="none" stroke="var(--ink)" stroke-width="1.6"/>`;
+ if(sub){const HI=[],ST=[];for(let i=S.i0;i<=S.i1;i++){HI.push([x(i),sub.hi[i]?y(sub.hi[i]):NaN]);ST.push(sub.stop[i]?[x(i),y(sub.stop[i])]:null)}
+  lines=`<path d="${stepPath(HI)}" fill="none" stroke="var(--mute)" stroke-width="1.2" stroke-dasharray="4 3"/>`+lines+`<path d="${stepPath(ST)}" fill="none" stroke="var(--red)" stroke-width="2"/>`}
+ // markers
+ let mk='';const tri=(px,py,up,col,r,extra='')=>`<path d="M${px},${py+(up?-r:r)}l${r*.9},${up?r*1.6:-r*1.6}h${-r*1.8}z" fill="${col}" stroke="var(--bg)" stroke-width="1.5" ${extra}/>`;
+ if(sub){for(const t of A.trades)if(String(t.n)===rule){const s=t===S.sel?7:5;
+   if(t.e>=S.i0&&t.e<=S.i1&&!t.carried)mk+=tri(x(t.e),y(t.ep)+s+4,true,'var(--blue)',s);
+   if(!t.open&&t.x>=S.i0&&t.x<=S.i1)mk+=tri(x(t.x),y(t.xp)-s-4,false,'var(--red)',s)}}
+ else{const mx=Math.max(...D.fills.filter(q=>q.a===S.asset).map(q=>Math.abs(q.usd)));for(const q of D.fills)if(q.a===S.asset&&q.i>=S.i0&&q.i<=S.i1){const r=3+5*Math.sqrt(Math.abs(q.usd)/mx),buy=q.usd>0;
+   mk+=tri(x(q.i),buy?y(q.px)+r+4:y(q.px)-r-4,buy,buy?'var(--blue)':'var(--red)',r)}}
+ svg.innerHTML=axes(W,H,T,B,yt)+bands+lines+mk+`<g id="h1"></g><rect id="br1" fill="var(--ink)" opacity=".08" height="${H-T-B}" y="${T}" width="0"/>`;
+ svg._y=y;svg._T=T;svg._B=B;
+ const coin=S.asset.slice(0,3);
+ $('#cap1').innerHTML=`<span><i style="border-color:var(--ink)"></i>${coin} daily close (log scale)</span>`+(sub?`<span><i class="d" style="border-color:var(--mute)"></i>Buy trigger: highest close of last ${rule} days</span><span><i style="border-color:var(--red)"></i>Trailing stop</span><span><i class="box"></i>${rule}-day rule holding</span><span><b class="tri" style="color:var(--blue)">▲</b>buy <b class="tri" style="color:var(--red)">▼</b>sell</span>`:
+  `<span><i class="box"></i>Darker = more of the 7 rules holding</span><span><b class="tri" style="color:var(--blue)">▲</b>buy <b class="tri" style="color:var(--red)">▼</b>sell, size = order size</span>`)}
+function drawWeight(){const f=$('#f2'),svg=f.firstElementChild,W=f.clientWidth,H=f.clientHeight,T=6,B=18,A=D.assets[S.asset],x=xs(W);
+ const mx=0.6,y=v=>T+(1-v/mx)*(H-T-B);let d=`M${x(S.i0)},${y(0)}`;for(let i=S.i0;i<=S.i1;i++)d+=`L${x(i).toFixed(1)},${y(A.weight[i]).toFixed(1)}`;d+=`L${x(S.i1)},${y(0)}Z`;
+ svg.innerHTML=axes(W,H,T,B,[[y(0),'0%'],[y(.3),'30%'],[y(.6),'60%']]).replace(/<text x="[\d.]+" y="\d+" text-anchor="middle">.*?<\/text>/g,'')+`<path d="${d}" fill="var(--blue)" opacity=".35"/><path d="${d.replace(/Z$/,'')}" fill="none" stroke="var(--blue)" stroke-width="1.4"/><g id="h2"></g>`}
+function drawEquity(){const f=$('#f3'),svg=f.firstElementChild,W=f.clientWidth,H=f.clientHeight,T=8,B=22,x=xs(W);let lo=Infinity,hi=-Infinity;
+ for(let i=S.i0;i<=S.i1;i++)for(const v of [D.equity[i],D.buy_hold[i]]){lo=Math.min(lo,v);hi=Math.max(hi,v)}lo/=1.05;hi*=1.05;
+ const y=v=>T+(Math.log(hi)-Math.log(v))/(Math.log(hi)-Math.log(lo))*(H-T-B);const E=[],Bh=[];
+ for(let i=S.i0;i<=S.i1;i++){E.push([x(i),y(D.equity[i])]);Bh.push([x(i),y(D.buy_hold[i])])}
+ svg.innerHTML=axes(W,H,T,B,logTicks(lo,hi).map(v=>[y(v),kfmt(v)]))+`<path d="${path(Bh)}" fill="none" stroke="var(--mute)" stroke-width="1.3" stroke-dasharray="4 3"/><path d="${path(E)}" fill="none" stroke="var(--ink)" stroke-width="2"/><g id="h3"></g>`;svg._y=y}
+
+/* ---------- hover + drag zoom ---------- */
+function idxAt(svg,clientX){const r=svg.getBoundingClientRect(),W=r.width;const t=(clientX-r.left-PADL)/(W-PADL-PADR);return Math.max(S.i0,Math.min(S.i1,Math.round(S.i0+t*(S.i1-S.i0))))}
+function hookFig(f){const svg=f.firstElementChild;let drag=null;
+ svg.addEventListener('pointermove',e=>{S.hover=idxAt(svg,e.clientX);drawHover(e);if(drag!=null&&e.pointerType==='mouse'){const b=$('#br1'),x=xs($('#f1').clientWidth),a=Math.min(drag,S.hover),c=Math.max(drag,S.hover);if(b){b.setAttribute('x',x(a));b.setAttribute('width',x(c)-x(a))}}});
+ svg.addEventListener('pointerleave',()=>{S.hover=null;drawHover()});
+ svg.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse')drag=idxAt(svg,e.clientX)});
+ svg.addEventListener('pointerup',e=>{if(drag==null)return;const j=idxAt(svg,e.clientX),a=Math.min(drag,j),c=Math.max(drag,j);drag=null;if(c-a>=5){S.i0=a;S.i1=c;render()}else{const b=$('#br1');if(b)b.setAttribute('width',0)}});
+ svg.addEventListener('dblclick',()=>{S.i0=0;S.i1=D.dates.length-1;render()})}
+function drawHover(e){const tip=$('#tip');if(!D)return;for(const id of ['h1','h2','h3']){const g=document.getElementById(id);if(g)g.innerHTML=''}
+ if(S.hover==null){tip.style.display='none';return}const i=S.hover,A=D.assets[S.asset],rule=activeRule(),sub=rule?A.sub[rule]:null;
+ for(const [id,fid] of [['h1','#f1'],['h2','#f2'],['h3','#f3']]){const f=$(fid),g=document.getElementById(id);if(!g)continue;const px=xs(f.clientWidth)(i);g.innerHTML=`<line x1="${px}" x2="${px}" y1="0" y2="${f.clientHeight-18}" stroke="var(--ink)" stroke-width="1" opacity=".5"/>`}
+ const rows=[[fmt$(A.close[i]),S.asset.slice(0,3)+' close']];
+ if(sub){if(sub.hi[i])rows.push([fmt$(sub.hi[i]),rule+'-day high (buy trigger)']);rows.push([sub.stop[i]?fmt$(sub.stop[i]):'flat',sub.stop[i]?'trailing stop':rule+'-day rule']);}
+ rows.push([A.n_long[i]+' of 7','rules holding'],[(100*A.weight[i]).toFixed(1)+'%','of account in '+S.asset.slice(0,3)],[fmt$(D.equity[i]),'bot account'],[fmt$(D.buy_hold[i]),'buy and hold']);
+ tip.innerHTML=`<div style="color:var(--mute)">${esc(dlong(D.dates[i]))}</div>`+rows.map(([v,l])=>`<div><b>${esc(v)}</b> <span style="color:var(--mute)">${esc(l)}</span></div>`).join('');
+ if(e){tip.style.display='block';const pw=tip.offsetWidth,vx=e.pageX+16;tip.style.left=(vx+pw>innerWidth-8?e.pageX-pw-16:vx)+'px';tip.style.top=(e.pageY+14)+'px'}}
+
+/* ---------- story panel ---------- */
+function story(){const el=$('#story'),A=D.assets[S.asset],coin=S.asset.slice(0,3),t=S.sel;
+ if(!t){const T=trades(),closed=T.filter(t=>!t.open),w=closed.filter(t=>t.ret>0);
+  el.innerHTML=`<h2>${S.rule==='all'?`All 7 ${esc(coin)} rules together`:`The ${esc(S.rule)}-day ${esc(coin)} rule`}</h2>
+  <p>${S.rule==='all'?`Each coin runs 7 copies of the same rule with different lookbacks. Fast copies (20–30 days) jump in early and get stopped out often. Slow copies (250–360 days) only join big trends, but hold for months. The more copies agree, the bigger the position.`:`This copy controls one seventh of ${esc(coin)}'s position. It buys at a new ${esc(S.rule)}-day closing high and sells when the close falls to its trailing stop.`}</p>
+  <p class="big">${closed.length?Math.round(100*w.length/closed.length):0}% <span style="font-size:15px;font-weight:400">of ${closed.length} closed trades won</span></p>
+  <p>Press <b>Next ▶</b> or click a row in the table to walk through each trade and see exactly why the bot bought and sold.</p>`;return}
+ const days=t.x-t.e,riskPct=(t.ep-t.stop0)/t.ep,w=Math.min(0.25/(A.sigma[t.e]||1),1)/7*0.5;
+ const T=trades(),k=T.indexOf(t);
+ el.innerHTML=`<h2>Trade ${k+1} of ${T.length}: ${esc(coin)}, ${t.n}-day rule</h2>
+ ${t.carried?`<p>Already holding when the backtest starts (${esc(dlong(D.dates[t.e]))}) at ${fmt$(t.ep)}.</p>`:
+ `<p><b>Buy, ${esc(dlong(D.dates[t.e]))}.</b> ${esc(coin)} closed at ${fmt$(t.ep)}, its highest close in ${t.n} days, so this rule bought.</p>`}
+ <p><b>Risk.</b> The stop started at ${fmt$(t.stop0)}, halfway between the ${t.n}-day high and low, ${(100*riskPct).toFixed(1)}% below the entry. This copy put about ${(100*w).toFixed(1)}% of the account in ${esc(coin)}.</p>
+ <p><b>Hold.</b> As the price made new highs, the midpoint rose and the stop (red line) followed it up. It never moves down.</p>
+ ${t.open?`<p><b>Still holding</b> at the end of the data (${esc(dlong(D.dates[t.x]))}), at ${fmt$(t.xp)}.</p>`:
+ `<p><b>Sell, ${esc(dlong(D.dates[t.x]))}.</b> The close (${fmt$(t.xp)}) fell to the stop, so it sold.</p>`}
+ <p class="big ${t.ret>=0?'pos':'neg'}">${pct(t.ret)}${t.R!=null?` <span style="font-size:18px">(${t.R>0?'+':''}${t.R}R)</span>`:''}</p>
+ <p class="note">${days} days held. Price move before costs; ${(t.R||0)>=2?'big winners like this pay for the many small losers.':t.ret>=0?'roughly break-even: the stop caught up before the trend went far.':'small, quick losses like this are the normal cost of waiting for big trends.'}</p>
+ <p><button id="clr" style="font:inherit;font-size:14px;min-height:40px;padding:0 14px;border:1px solid var(--ink);border-radius:6px;background:none;color:var(--ink);cursor:pointer">Back to overview</button></p>`;
+ $('#clr').onclick=()=>{S.sel=null;S.i0=0;S.i1=D.dates.length-1;render()}}
+
+/* ---------- table ---------- */
+function table(){const T=trades(),coin=S.asset.slice(0,3);
+ $('#tTitle').textContent=`${coin} trades, ${S.rule==='all'?'all 7 rules':S.rule+'-day rule'} (${T.length})`;
+ const closed=T.filter(t=>!t.open),sumR=closed.reduce((s,t)=>s+(t.R||0),0),big=closed.filter(t=>(t.R||0)>3).reduce((s,t)=>s+t.R,0);
+ $('#tNote').textContent=closed.length?`${closed.filter(t=>t.ret>0).length} of ${closed.length} closed trades won. Trades above 3R produced ${Math.round(100*big/sumR)}% of the net R: a few big winners carry everything.`:'';
+ const tb=$('#tbl tbody');tb.innerHTML=T.map((t,k)=>`<tr data-k="${k}" class="${t===S.sel?'sel':''}"><td>${t.n} days</td><td>${t.carried?'(held at start)':esc(D.dates[t.e])}</td><td>${fmt$(t.ep)}</td><td>${t.open?'still open':esc(D.dates[t.x])}</td><td>${fmt$(t.xp)}</td><td>${t.x-t.e}</td><td class="${t.ret>=0?'pos':'neg'}">${pct(t.ret)}</td><td>${t.R==null?'–':t.R.toFixed(2)}</td></tr>`).join('');
+ tb.onclick=e=>{const r=e.target.closest('tr');if(r){select(T[+r.dataset.k]);window.scrollTo({top:$('.ctl').offsetTop-8,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'})}}}
+}
+</script>
+</body></html>
