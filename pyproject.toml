@@ -17,3 +17,10 @@ live = ["alpaca-py>=0.30"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["bot*", "research*", "reports*", "scripts*"]
