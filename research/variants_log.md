@@ -12,7 +12,7 @@ Every rule set backtested, including discarded ones. The count of entries marked
 | 6 | 2026-12-10 | C3 vol-targeted always-long benchmark (research/prereg/candidates_batch1.md) | benchmark reported | [counts] |
 | 7 | 2026-12-10 | D1 v1.0 + BTC regime filter on ETH (research/prereg/candidates_batch2.md) | not eligible (WF 2× 0.93; corr 1.00 with v1.0) | [counts] |
 | 8 | 2026-12-10 | D2 v1.0 with weekly (Sunday) decisions (research/prereg/candidates_batch2.md) | not eligible (WF 2× 0.85, worse) | [counts] |
-| 9 | 2026-12-10 | E1 blend of Donchian/TSMOM/SMA definitions (research/prereg/candidates_batch3.md) | registered, not yet evaluated | [counts] |
+| 9 | 2026-12-10 | E1 blend of Donchian/TSMOM/SMA definitions (research/prereg/candidates_batch3.md) | not eligible (B4: WF 2× 0.93 vs 0.95; corr 0.97, as predicted) | [counts] |
 | — | 2026-12-09 | Robustness grid: lookbacks ×0.8/×1.2, vol target 15/20/30/35% | diagnostic | no (see prereg §9) |
 
 ## Diagnostic: landscape sweep (2026-12-10) — NOT a selection, does not change N=8

@@ -196,3 +196,16 @@ Every Sharpe above uses rf = 0, as pre-registered. v1.0 holds cash ~85% of the t
 ## Addendum: landscape sweep (2026-12-10)
 
 756 neighbouring trend configs at 2× costs, pre-holdout (`research/output/sweep_summary.json`). Every one has positive walk-forward Sharpe and 98.5% clear 0.5. v1.0 (0.946) ranks at the 82nd percentile among BTC+ETH configs: good but not the best, which is what you'd expect from a rule that was fixed in advance and not tuned. Medians move very little with vol target (0.83 throughout), threshold (0.81→0.85) or lookback scale (0.76 at 0.5×, otherwise 0.84–0.85). The edge is a broad plateau, not a fitted peak. The BTC+ETH book (0.89) beats either asset alone (BTC 0.85, ETH 0.75). Nothing changes in v1.0. A higher threshold looks slightly better, but the gap is within noise and acting on it would cost N ≥ 764.
+
+---
+
+## Addendum: candidate E1, blend of trend definitions (2026-12-10, N = 9)
+
+Pre-registered in `research/prereg/candidates_batch3.md` before any code existed. E1 averages the v1.0 Donchian, C1 TSMOM and C2 SMA family targets equally.
+
+| | Calibration Sharpe 1× | WF Sharpe 1× | WF Sharpe 2× | Pre-holdout CAGR | Max DD | DSR (N=9) | Corr. with v1.0 |
+|---|---|---|---|---|---|---|---|
+| E1 | 1.93 | 1.06 | 0.93 | 24.5% | −18.0% | 0.995 | 0.97 |
+| v1.0 | — | — | 0.95 | 23% | −16% | 0.998 (N=8) | 1 |
+
+B1–B3 pass; **B4 fails** (−0.02 vs the required +0.20). The prediction stated in advance held: high correlation and no gain. Blending in other trend definitions adds turnover (169 sub-model trades/yr) without improving risk-adjusted return. **v1.0 unchanged.** That makes six pre-registered alternatives tested (C1, C2, D1, D2, E1, plus the sleeve), and none beats v1.0 by a meaningful margin. The variations that look sensible have now been checked; further candidates would mostly add N.

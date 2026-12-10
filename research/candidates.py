@@ -97,12 +97,33 @@ def d2_weekly(bars):
     return pd.DataFrame(t), pd.DataFrame(c), pd.concat(trades, ignore_index=True), mask
 
 
+def e1_blend(bars):
+    """Mean of three family targets: v1.0 Donchian, C1 TSMOM, C2 SMA (prereg batch 3)."""
+    sig = _v1_signals(bars)
+    t, c, trades = {}, {}, []
+    for a in bt.LIVE:
+        close = bars[a]["daily"]["close"]
+        w = sizing.submodel_weight_array(sizing.realized_vol(close).to_numpy())
+        fams = {"don": pd.DataFrame({n: sm["long"] for n, sm in sig[a]["submodels"].items()}).reindex(close.index),
+                "ts": tsmom(close), "sma": above_sma(close)}
+        fams = {k: v.fillna(False).astype(bool) for k, v in fams.items()}
+        fam_t = [(f.to_numpy() * w[:, None]).mean(axis=1) for f in fams.values()]
+        t[a] = pd.Series(np.mean(fam_t, axis=0), index=close.index)
+        allsubs = pd.concat(fams, axis=1)
+        ch = (allsubs != allsubs.shift(1)).any(axis=1)
+        ch.iloc[0] = False
+        c[a] = ch
+        trades.append(sub_trades(allsubs, close))
+    return pd.DataFrame(t), pd.DataFrame(c), pd.concat(trades, ignore_index=True), None
+
+
 CANDIDATES = {
     "C1": Candidate("C1", "research/prereg/candidates_batch1.md", tsmom),
     "C2": Candidate("C2", "research/prereg/candidates_batch1.md", above_sma),
     "C3": Candidate("C3", "research/prereg/candidates_batch1.md", always, tradable=False, always_long=True),
     "D1": Candidate("D1", "research/prereg/candidates_batch2.md", book_fn=d1_btc_regime),
     "D2": Candidate("D2", "research/prereg/candidates_batch2.md", book_fn=d2_weekly),
+    "E1": Candidate("E1", "research/prereg/candidates_batch3.md", book_fn=e1_blend),
 }
 
 
