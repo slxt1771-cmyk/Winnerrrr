@@ -7,7 +7,6 @@ from pathlib import Path
 
 import yaml
 
-from bot.monitor.alerts import local_time
 from bot.state.store import Store
 
 

@@ -5,15 +5,14 @@ from datetime import datetime, timedelta, timezone
 import pandas as pd
 import pytest
 
-from bot.broker.base import AssetRules, OrderRejected, Quote
+from bot.broker.base import AssetRules, Quote
 from bot.broker.sim import SimBroker
 from bot.data.historical import aggregate, fill_hourly_gaps
-from bot.execution.executor import Executor, recover_unresolved_orders
+from bot.execution.executor import Executor
 from bot.risk.manager import RiskManager
 from bot.runner import Book, compute_targets, expected_bar, run_cycle
 from bot.state.store import Store
 from bot.strategy.signals import BAR_LEN, StrategyParams, compute_asset_signals
-from research import backtest as bt
 from tests.conftest import make_hourly
 
 UTC = timezone.utc

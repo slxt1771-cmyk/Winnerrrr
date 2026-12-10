@@ -33,7 +33,7 @@ from bot.data import historical as h
 from bot.data.spread_logger import SIZES_USD
 from bot.strategy.signals import BAR_LEN, StrategyParams
 from research import backtest as bt
-from research import metrics
+from research import engine, metrics
 
 DB = Path("state/spreads.sqlite")
 EQUITY_LEVELS = [1_000, 10_000, 100_000, 1_000_000, 10_000_000]
@@ -43,7 +43,7 @@ class SlippageCurve:
     """notional USD -> slippage (fraction of notional) for one asset/side, from logged books."""
 
     def __init__(self, sizes: list[float], bps: list[float]):
-        ok = [(s, b) for s, b in zip(sizes, bps) if b is not None and math.isfinite(b)]
+        ok = [(s, b) for s, b in zip(sizes, bps, strict=True) if b is not None and math.isfinite(b)]
         if not ok:
             raise ValueError("no finite slippage points")
         self.sizes = np.array([s for s, _ in ok], float)
@@ -73,7 +73,7 @@ def load_curves(db: Path = DB, quantile: float = 0.75, stress: float = 1.0) -> t
                       "median_spread_bps": round(float(g.spread_bps.median()), 2)}
         for side in ("buy", "sell"):
             pts = [float(g[f"{side}_slip_{n}"].quantile(quantile)) for n in SIZES_USD]
-            stats[sym][f"{side}_p{int(quantile * 100)}_bps"] = dict(zip(map(str, SIZES_USD), [round(x, 2) for x in pts]))
+            stats[sym][f"{side}_p{int(quantile * 100)}_bps"] = dict(zip(map(str, SIZES_USD), [round(x, 2) for x in pts], strict=True))
             curves[(sym, side)] = SlippageCurve(SIZES_USD, [p * stress for p in pts])
     return curves, stats
 
@@ -108,7 +108,7 @@ def main() -> None:
     alloc = {"BTC/USD": 0.5, "ETH/USD": 0.5}
 
     def run(eq0, slip, part, cost=bt.TAKER_FEE):
-        return __import__("research.engine", fromlist=["simulate"]).simulate(
+        return engine.simulate(
             closes, targets, changed, alloc, cost, BAR_LEN[args.variant],
             start=bt.variant_start_label(args.variant, start), equity0=eq0, min_notional=1.0,
             slippage_fn=slip, exec_volume_usd=vol if part else None, max_participation=part)

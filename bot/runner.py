@@ -116,7 +116,7 @@ def run_cycle(book: Book, now: datetime, data_fn: Callable[[list[str]], dict],
 
     # 2. bars
     bars = None
-    for attempt in range(BAR_RETRIES):
+    for _ in range(BAR_RETRIES):
         bars = data_fn(book.assets)
         key = "daily" if book.variant == "daily" else "4h"
         latest = min(bars[a][key].index[-1] for a in book.assets)

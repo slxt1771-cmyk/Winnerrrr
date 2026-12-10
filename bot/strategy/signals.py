@@ -43,7 +43,7 @@ def compute_asset_signals(bars_close: pd.Series, daily_close: pd.Series,
     w = sizing.submodel_weight_array(sigma.to_numpy(), params.vol_target)
 
     subs, weight_sum, any_changed, n_long = {}, np.zeros(len(bars_close)), np.zeros(len(bars_close), bool), np.zeros(len(bars_close), int)
-    for n_days, n_bars in zip(params.lookback_days, params.lookback_bars()):
+    for n_days, n_bars in zip(params.lookback_days, params.lookback_bars(), strict=True):
         sm = donchian.run_submodel(bars_close, n_bars)
         subs[n_days] = sm
         l = sm["long"].to_numpy()
