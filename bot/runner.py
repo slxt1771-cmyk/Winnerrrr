@@ -53,6 +53,8 @@ class Book:
     store: Store
     risk: RiskManager
     alert: Callable[[str, str], None]
+    # (symbol, hour_start) -> second-source close of that hour or None; None disables (tests)
+    ref_close_fn: Callable[[str, pd.Timestamp], float | None] | None = None
     executor: Executor = field(init=False)
 
     def __post_init__(self):
@@ -275,6 +277,8 @@ def equity_checks(book: Book, equity: float, now: datetime) -> bool:
 
 LARGE_MOVE = 0.25        # CLAUDE.md §7: single-bar moves beyond this are flagged for review
 VENUE_CONFIRM = 0.03     # ...and accepted live only if the venue's mid is within 3% of the close
+CROSS_SOURCE_TOL = 0.03  # D-027: new close vs Alpaca's own bar (history: p99 < 14 bps, worst 1.7%)
+CROSS_SOURCE_ASSETS = ("BTC/USD", "ETH/USD")   # SOL's Alpaca bars are unreliable (D-009)
 
 
 def new_bar_problem(book: Book, bars: dict, key: str, exp: pd.Timestamp) -> str | None:
@@ -287,6 +291,16 @@ def new_bar_problem(book: Book, bars: dict, key: str, exp: pd.Timestamp) -> str 
         close = float(c.iloc[-1])
         if not math.isfinite(close) or close <= 0:
             return f"bad close {close} for {a} bar {exp}"
+        if book.ref_close_fn is not None and a in CROSS_SOURCE_ASSETS:
+            last_hour = exp + BAR_LEN[book.variant] - pd.Timedelta(hours=1)   # the bar's final hour
+            try:
+                ref = book.ref_close_fn(a, last_hour)
+            except Exception as e:      # second source down: note it, D-026 still applies
+                ref = None
+                book.store.event("warning", f"cross-source check skipped for {a} {exp}: {e!r}")
+            if ref is not None and abs(close / ref - 1) > CROSS_SOURCE_TOL:
+                return (f"bar source disagrees on {a}: bar {exp} close {close:,.2f} vs Alpaca's own "
+                        f"{last_hour:%Y-%m-%d %H:00} bar {ref:,.2f} ({close / ref - 1:+.1%}); check the bar source")
         if len(c) < 2:
             continue
         move = close / float(c.iloc[-2]) - 1
@@ -415,7 +429,9 @@ def build_books(cfg: dict, state_dir: Path, dry_run: bool = False) -> list[Book]
                 broker.restore(saved)
         risk = RiskManager(state_dir / f"{bc['name']}.HALT", alert=_halt_logger(store, alert))
         record_halt_clearance(store, risk)
-        books.append(Book(bc["name"], bc["variant"], bc["assets"], bc["alloc"], broker, store, risk, alert))
+        from bot.data.live import alpaca_hour_close
+        books.append(Book(bc["name"], bc["variant"], bc["assets"], bc["alloc"], broker, store, risk, alert,
+                          ref_close_fn=alpaca_hour_close))
     return books
 
 

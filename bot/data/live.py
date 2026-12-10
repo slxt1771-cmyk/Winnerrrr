@@ -20,6 +20,14 @@ def refresh_bars(symbols: list[str], data_dir: Path | str = "data", now: pd.Time
     return out
 
 
+def alpaca_hour_close(symbol: str, hour_start: pd.Timestamp) -> float | None:
+    """Close of Alpaca's own 1h bar starting at `hour_start` (keyless data API), or None if
+    Alpaca has no bar for that hour. An independent second source for the bar we trade on."""
+    df = h.fetch_alpaca_hourly(symbol, hour_start, hour_start + pd.Timedelta(hours=1))
+    df = df[df.index == hour_start]
+    return float(df["close"].iloc[0]) if len(df) else None
+
+
 def clock_skew_seconds(timeout: float = 10.0) -> float:
     """Exchange server time minus local time, in seconds, using Coinbase's public /time endpoint.
     The local reading is taken at the middle of the request to cancel out network latency."""

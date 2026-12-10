@@ -26,6 +26,7 @@ A halt never clears itself. While halted the bot still lets trend exits (sells) 
 | `stale data` | No fresh quote for > 5 minutes at order time | Alpaca data status, network, the machine's clock (`timedatectl`). |
 | `missing expected bar` | The expected bar wasn't available after 10 retries | Coinbase API status; whether `data/coinbase_*_1h.csv.gz` is still updating. |
 | `unconfirmed large move` | A new bar moved > 25% but Alpaca's price disagrees with it by > 3% (D-026) | Compare the bar in `data/coinbase_*_1h.csv.gz` with Alpaca/Coinbase charts. A bad candle: delete the cache file's last rows (or the file; it re-downloads), then clear. |
+| `bar source disagrees` | The new bar's close is > 3% from Alpaca's own bar for the same hour (D-027) | Same as above: compare the Coinbase candle with Alpaca's; fix or delete the bad cache rows, then clear. |
 | `clock skew` | The machine's clock is > 30 s off exchange time (D-019) | `timedatectl status`; enable NTP (`sudo timedatectl set-ntp true`). Clear only once the skew is gone. |
 | `state mismatch` | The bot's ledger disagrees with Alpaca's positions | **Never clear this blind.** Did you trade manually in the account? Did an order fill after a crash? Compare the Alpaca positions page with `ledger` in `bot.status`. |
 

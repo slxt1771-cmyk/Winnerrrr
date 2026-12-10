@@ -900,3 +900,33 @@ def test_tick_runs_simulated_books_before_the_real_one(tmp_path, monkeypatch):
     now = datetime(2026, 1, 2, 0, 5, tzinfo=UTC)
     r.tick(books, now, r.LoopState(), data_fn=None, skew_fn=lambda: 0.0, sleep=lambda s: None)
     assert order == ["h4", "daily"]
+
+
+@pytest.mark.parametrize("case", ["agrees", "disagrees", "source_down", "no_bar"])
+def test_cross_source_check_on_new_bar(tmp_path, two_assets, case):
+    """D-027: the bar about to be traded must agree with Alpaca's own bar within 3%."""
+    bk, broker, clock, _, data_fn = _run_days(tmp_path, two_assets, 3)
+    n_orders, asked = len(broker.orders), []
+
+    def ref(sym, hour):
+        asked.append((sym, hour))
+        if case == "source_down":
+            raise ConnectionError("alpaca data down")
+        if case == "no_bar":
+            return None
+        h = two_assets[sym]
+        px = float(h.loc[hour, "close"])
+        return px * (1.05 if case == "disagrees" and sym == "ETH/USD" else 1.0005)
+    bk.ref_close_fn = ref
+    clock.t = (pd.Timestamp(clock()).floor("D") + pd.Timedelta(days=1, minutes=2)).to_pydatetime()
+    status = run_cycle(bk, clock(), data_fn, sleep=clock.sleep)
+    exp = expected_bar("daily", clock())
+    assert ("BTC/USD", exp + pd.Timedelta(hours=23)) in asked               # the bar's final hour
+    if case == "disagrees":
+        assert status == "halted: unconfirmed bar" and len(broker.orders) == n_orders
+        assert "bar source disagrees on ETH/USD" in bk.risk.halt_file.read_text()
+    else:
+        assert status.startswith("processed") and not bk.risk.halted
+    if case == "source_down":
+        msgs = [r[0] for r in bk.store.con.execute("SELECT message FROM events")]
+        assert any("cross-source check skipped" in m for m in msgs)
