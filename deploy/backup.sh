@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Consistent online copies of every SQLite DB in state/ (sqlite3 .backup is safe while the bot runs).
-# Keeps 30 days locally; copy backups/ off the machine too (rsync, rclone, ...).
+# Book DBs (the track record, small): a dated copy per day, 30 days kept locally.
+# spreads.sqlite (research input, ~2 GB/year): ONE rolling gzip copy in backups/rolling/, so
+# 30 dated copies (and a never-pruned remote) don't fill the disk.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 dest="backups/$(date -u +%Y%m%d)"
@@ -9,8 +11,14 @@ py=".venv/bin/python"; [ -x "$py" ] || py="python3"   # the venv has requests fo
 failed=0
 for db in state/*.sqlite; do
   [ -e "$db" ] || continue
-  if "$py" - "$db" "$dest/$(basename "$db")" <<'PY'
-import sqlite3, sys
+  base=$(basename "$db")
+  if [ "$base" = "spreads.sqlite" ]; then
+    mkdir -p backups/rolling; target="backups/rolling/$base"; mode=gzip
+  else
+    target="$dest/$base"; mode=plain
+  fi
+  if "$py" - "$db" "$target" "$mode" <<'PY'
+import gzip, os, shutil, sqlite3, sys
 
 
 def fail(msg):
@@ -33,12 +41,17 @@ except sqlite3.Error as e:
     fail(f"{sys.argv[1]}: {e}")
 if ok != "ok":
     fail(f"{sys.argv[1]}: integrity_check {ok}")
+if sys.argv[3] == "gzip":   # write .gz atomically, then drop the uncompressed copy
+    with open(sys.argv[2], "rb") as fi, gzip.open(sys.argv[2] + ".gz.tmp", "wb") as fo:
+        shutil.copyfileobj(fi, fo)
+    os.replace(sys.argv[2] + ".gz.tmp", sys.argv[2] + ".gz")
+    os.remove(sys.argv[2])
 print(f"{sys.argv[1]}: ok" + (f", {n} fills" if n is not None else ""))
 PY
   then :; else failed=1; fi   # keep backing up the other DBs, fail at the end
 done
 if [ "$failed" -ne 0 ]; then echo "backup had failures; old backups NOT pruned" >&2; exit 1; fi
-find backups -mindepth 1 -maxdepth 1 -type d -mtime +30 -exec rm -rf {} +
+find backups -mindepth 1 -maxdepth 1 -type d -mtime +30 ! -name rolling -exec rm -rf {} +
 echo "backed up to $dest"
 # Optional off-machine copy (the trade log is the track record; one disk is not a backup).
 # BACKUP_REMOTE = an rsync target: a mounted dir or user@host:path (ssh key for this user).
