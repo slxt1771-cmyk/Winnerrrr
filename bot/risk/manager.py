@@ -10,6 +10,8 @@ Nothing auto-resumes.
 """
 from __future__ import annotations
 
+import os
+
 from collections import deque
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -71,9 +73,16 @@ class RiskManager:
 
     def _load_rejections(self) -> list[datetime]:
         try:
-            return [datetime.fromisoformat(x) for x in self._rej_file.read_text().split()]
-        except (OSError, ValueError):
+            text = self._rej_file.read_text()
+        except OSError:
             return []
+        out = []
+        for x in text.split():   # skip a damaged entry instead of forgetting the whole window
+            try:
+                out.append(datetime.fromisoformat(x))
+            except ValueError:
+                continue
+        return out
 
     def record_rejection(self, detail: str) -> bool:
         now = self.clock()
@@ -81,7 +90,9 @@ class RiskManager:
         while self._rejections and now - self._rejections[0] > REJECTIONS_WINDOW:
             self._rejections.popleft()
         self._rej_file.parent.mkdir(parents=True, exist_ok=True)
-        self._rej_file.write_text("\n".join(t.isoformat() for t in self._rejections))
+        tmp = self._rej_file.with_name(self._rej_file.name + ".tmp")
+        tmp.write_text("\n".join(t.isoformat() for t in self._rejections))
+        os.replace(tmp, self._rej_file)   # atomic: never a half-written window
         if len(self._rejections) >= REJECTIONS_LIMIT:
             self.halt(f"{len(self._rejections)} order rejections within 10 minutes (last: {detail})")
             return True

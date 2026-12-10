@@ -422,6 +422,19 @@ def test_rejection_window_survives_restart(tmp_path):
     assert not r2.record_rejection("x")
 
 
+def test_damaged_rejection_file_keeps_valid_entries(tmp_path):
+    clock = Clock(datetime(2026, 1, 1, tzinfo=UTC))
+    r = RiskManager(tmp_path / "b.HALT", clock=clock)
+    r.record_rejection("r1")
+    clock.sleep(30)
+    r.record_rejection("r2")
+    f = tmp_path / "b.HALT.rejections"
+    f.write_text(f.read_text() + "\n2026-01-01T00:0")      # torn trailing entry
+    r2 = RiskManager(tmp_path / "b.HALT", clock=clock)
+    clock.sleep(30)
+    assert r2.record_rejection("r3") and r2.halted                   # the two valid ones still count
+
+
 def test_report_failure_criteria_section():
     from reports.make_report import failure_criteria, stop_dd_level
     ts = pd.date_range("2026-01-01", periods=200, freq="1D", tz="UTC")
