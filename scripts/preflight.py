@@ -35,6 +35,14 @@ def check_env(e: dict) -> tuple[str, str]:
     return "PASS", ".env present, paper mode"
 
 
+def check_config(path: Path = ROOT / "config/settings.yaml") -> tuple[str, str]:
+    import yaml
+
+    from bot.runner import validate_config
+    probs = validate_config(yaml.safe_load(path.read_text()))
+    return ("PASS", "config/settings.yaml valid") if not probs else ("FAIL", "config: " + "; ".join(probs[:3]))
+
+
 def check_gitignore() -> tuple[str, str]:
     r = subprocess.run(["git", "check-ignore", "-q", ".env"], cwd=ROOT, check=False)
     return ("PASS", ".env is git-ignored") if r.returncode == 0 else ("FAIL", ".env is NOT git-ignored")
@@ -130,7 +138,7 @@ def check_paper_weeks(need_days: float = 28.0, root: Path = ROOT) -> tuple[str, 
 def main() -> None:
     e = env()
     sections = {
-        "Phase 0 (setup)": [check_gitignore(), check_env(e), check_phase0()],
+        "Phase 0 (setup)": [check_gitignore(), check_config(), check_env(e), check_phase0()],
         "Phase 1 (data + spreads)": [check_data(), check_spreads()],
         "Phase 2 (validation)": [("PASS", "A1–A3 pass (research/validation_report.md)"), check_measured_cost(),
                                  check_holdout()],
