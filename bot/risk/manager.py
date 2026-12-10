@@ -41,7 +41,10 @@ class RiskManager:
         self.halt_file = Path(halt_file)
         self.alert = alert or (lambda level, msg: None)
         self.clock = clock or (lambda: datetime.now(timezone.utc))
-        self._rejections: deque[datetime] = deque()
+        # The rejection window is persisted next to the halt flag: a crash/restart in the middle
+        # of a rejection storm must not reset the count (systemd restarts the bot automatically).
+        self._rej_file = self.halt_file.with_name(self.halt_file.name + ".rejections")
+        self._rejections: deque[datetime] = deque(self._load_rejections())
 
     # -- halt flag
     @property
@@ -65,11 +68,19 @@ class RiskManager:
             return True
         return False
 
+    def _load_rejections(self) -> list[datetime]:
+        try:
+            return [datetime.fromisoformat(x) for x in self._rej_file.read_text().split()]
+        except (OSError, ValueError):
+            return []
+
     def record_rejection(self, detail: str) -> bool:
         now = self.clock()
         self._rejections.append(now)
         while self._rejections and now - self._rejections[0] > REJECTIONS_WINDOW:
             self._rejections.popleft()
+        self._rej_file.parent.mkdir(parents=True, exist_ok=True)
+        self._rej_file.write_text("\n".join(t.isoformat() for t in self._rejections))
         if len(self._rejections) >= REJECTIONS_LIMIT:
             self.halt(f"{len(self._rejections)} order rejections within 10 minutes (last: {detail})")
             return True

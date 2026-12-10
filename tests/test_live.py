@@ -398,3 +398,16 @@ def test_sim_snapshot_restore_keeps_open_orders_and_ids(tmp_path):
     recover_unresolved_orders(b2, store)                  # no KeyError; order settles as canceled
     assert store.unresolved_orders() == []
     assert b2.submit_market("BTC/USD", "buy", 0.001, "x") == "sim-2"
+
+
+def test_rejection_window_survives_restart(tmp_path):
+    clock = Clock(datetime(2026, 1, 1, tzinfo=UTC))
+    assert not RiskManager(tmp_path / "b.HALT", clock=clock).record_rejection("r1")
+    clock.sleep(60)
+    assert not RiskManager(tmp_path / "b.HALT", clock=clock).record_rejection("r2")   # "restart"
+    clock.sleep(60)
+    r = RiskManager(tmp_path / "b.HALT", clock=clock)
+    assert r.record_rejection("r3") and r.halted                                      # 3 in 10 min
+    clock.sleep(3600)
+    r2 = RiskManager(tmp_path / "c.HALT", clock=clock)                                # separate book
+    assert not r2.record_rejection("x")
