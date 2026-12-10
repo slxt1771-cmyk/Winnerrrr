@@ -240,7 +240,7 @@ def run_cycle(book: Book, now: datetime, data_fn: Callable[[list[str]], dict],
     acct = book.broker.get_account()
     st.record_equity(acct.equity, acct.cash, positions)
     try:  # actual fees charged (for failure criterion #3); never let this break a cycle
-        st.record_fee_activities(book.broker.get_fee_activities())
+        st.record_fee_activities(book.broker.get_fee_activities(st.last_fee_activity_id()))
     except Exception as e:
         st.event("warning", f"fee activity sync failed: {e!r}")
     st.set("last_bar", str(exp))

@@ -156,3 +156,24 @@ def test_http_requests_have_a_timeout(monkeypatch):
     b.trading._session.request("GET", "https://paper-api.alpaca.markets/v2/account")
     b.data._session.request("GET", "https://data.alpaca.markets/v1beta3/crypto/us/latest/quotes")
     assert seen == [(10, 30), (10, 30)]
+
+
+def test_fee_activities_page_through_and_resume(broker):
+    from bot.state.store import Store
+    allrows = [{"id": f"2026{i:06d}::x", "net_amount": "-0.01"} for i in range(250)]
+    calls = []
+
+    def get(path, params):
+        calls.append(params.get("page_token"))
+        start = 0 if not params.get("page_token") else [r["id"] for r in allrows].index(params["page_token"]) + 1
+        return allrows[start:start + params["page_size"]]
+    broker.trading.get = get
+    rows = broker.get_fee_activities()
+    assert len(rows) == 250 and calls == [None, allrows[99]["id"], allrows[199]["id"]]
+    import tempfile
+    st = Store(tempfile.mkdtemp() + "/b.sqlite")
+    assert st.record_fee_activities(rows) == 250 and st.last_fee_activity_id() == allrows[-1]["id"]
+    allrows.append({"id": "2026999999::y", "net_amount": "-0.02"})
+    calls.clear()
+    new = broker.get_fee_activities(st.last_fee_activity_id())
+    assert new == [allrows[-1]] and calls == [allrows[249]["id"]]          # resumes, no re-fetch

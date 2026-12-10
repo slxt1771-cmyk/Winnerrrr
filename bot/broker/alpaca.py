@@ -153,17 +153,29 @@ class AlpacaBroker(Broker):
             raise
         return self.get_order(str(o.id))
 
-    def get_fee_activities(self, after=None) -> list[dict]:
-        """Crypto fee records (activity type CFEE) from GET /v2/account/activities/CFEE.
+    FEE_PAGE = 100
+
+    def get_fee_activities(self, page_token: str | None = None, max_pages: int = 50) -> list[dict]:
+        """Crypto fee records (activity type CFEE) from GET /v2/account/activities/CFEE, oldest
+        first, after record id `page_token`. Pages through results: one request returns at most
+        100, and without paging the sync froze at the first 100 records forever.
         alpaca-py 0.45 has no wrapper, so this uses the client's raw REST call. The schema is
         stored as-is; the field mapping is verified once real paper data exists (DECISIONS D-015)."""
-        params = {"direction": "asc", "page_size": 100}
-        if after is not None:
-            params["after"] = after.isoformat()
-        try:
-            rows = self.trading.get("/account/activities/CFEE", params)
-        except Exception as e:
-            # Fee sync is bookkeeping only and idempotent; the next cycle retries.
-            log.warning("CFEE fetch failed: %s", e)
-            return []
-        return list(rows) if isinstance(rows, list) else []
+        out: list[dict] = []
+        token = page_token
+        for _ in range(max_pages):
+            params = {"direction": "asc", "page_size": self.FEE_PAGE}
+            if token:
+                params["page_token"] = token
+            try:
+                rows = self.trading.get("/account/activities/CFEE", params)
+            except Exception as e:
+                # Bookkeeping only and idempotent: keep what we have, the next cycle resumes.
+                log.warning("CFEE fetch failed: %s", e)
+                break
+            rows = list(rows) if isinstance(rows, list) else []
+            out += rows
+            if len(rows) < self.FEE_PAGE or not rows[-1].get("id"):
+                break
+            token = rows[-1]["id"]
+        return out

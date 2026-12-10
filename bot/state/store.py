@@ -178,6 +178,11 @@ class Store:
         self._commit()
         return cur.rowcount
 
+    def last_fee_activity_id(self) -> str | None:
+        """Venue id of the newest stored fee record (rows arrive oldest first), to resume from."""
+        r = self.con.execute("SELECT raw FROM fee_activities ORDER BY rowid DESC LIMIT 1").fetchone()
+        return json.loads(r["raw"]).get("id") if r else None
+
     def record_fee_activities(self, rows: list[dict]) -> int:
         """Store venue fee records idempotently (keyed by the venue's id). Returns how many were new."""
         n = 0

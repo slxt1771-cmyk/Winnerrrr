@@ -90,8 +90,9 @@ class Broker(ABC):
     @abstractmethod
     def cancel(self, order_id: str) -> None: ...
 
-    def get_fee_activities(self, after: datetime | None = None) -> list[dict]:
-        """Actual fees charged by the venue (raw records). Default: none available."""
+    def get_fee_activities(self, page_token: str | None = None) -> list[dict]:
+        """Actual fees charged by the venue (raw records), oldest first, starting after the
+        record id `page_token` (None = from the beginning). Default: none available."""
         return []
 
     @abstractmethod
