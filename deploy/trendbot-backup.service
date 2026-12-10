@@ -5,4 +5,5 @@ Description=Daily backup of trend bot SQLite state (the trade log is the track r
 Type=oneshot
 User=trendbot
 WorkingDirectory=/opt/Winnerrrr
+EnvironmentFile=-/opt/Winnerrrr/.env
 ExecStart=/opt/Winnerrrr/deploy/backup.sh
