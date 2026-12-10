@@ -1,0 +1,40 @@
+{
+  "days": 182,
+  "runs": 10000,
+  "block_days": 20,
+  "dd_stop_level_182d": -0.18748163778113958,
+  "by_cost": {
+    "1x": {
+      "pre_holdout": {
+        "source_sharpe": 1.544118456890091,
+        "p_sharpe_below_0": 0.1972,
+        "p_dd_beyond_stop": 0.0016,
+        "p_any_stop": 0.1972,
+        "p_sharpe_below_0_normal_approx": 0.13777731669740692
+      },
+      "walk_forward": {
+        "source_sharpe": 1.0173181703753615,
+        "p_sharpe_below_0": 0.2965,
+        "p_dd_beyond_stop": 0.0032,
+        "p_any_stop": 0.2965,
+        "p_sharpe_below_0_normal_approx": 0.23626567257453582
+      }
+    },
+    "2x": {
+      "pre_holdout": {
+        "source_sharpe": 1.4847374562351077,
+        "p_sharpe_below_0": 0.208,
+        "p_dd_beyond_stop": 0.0019,
+        "p_any_stop": 0.208,
+        "p_sharpe_below_0_normal_approx": 0.14722055391225483
+      },
+      "walk_forward": {
+        "source_sharpe": 0.9464882355285493,
+        "p_sharpe_below_0": 0.3162,
+        "p_dd_beyond_stop": 0.0038,
+        "p_any_stop": 0.3163,
+        "p_sharpe_below_0_normal_approx": 0.25195484187725375
+      }
+    }
+  }
+}

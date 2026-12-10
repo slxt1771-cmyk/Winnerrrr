@@ -59,3 +59,11 @@ Alpaca cancels are asynchronous: right after `cancel()` an order can read `pendi
 - If none arrives it places nothing more that cycle, leaves the order `submitted` in the store and raises an error event.
 - Crash recovery refuses to book a non-final order (it raises; the runner backs off and retries), so a fill is never counted twice or missed.
 - Related: `find_order_by_client_id` returns "not found" only on HTTP 404; other errors propagate. Conservative choice: a stuck cancel costs one missed rebalance, never an over-trade.
+
+## D-017 (2026-12-10): OPEN, for the owner: criterion 1 has a ~20–32% false-stop rate at 6 months
+Bootstrap of v1.0's own returns (validation report, false-stop addendum): if the backtest is right, "net Sharpe < 0" at the 6-month evaluation still stops the strategy 20–32% of the time. The drawdown criterion's false-stop rate is ~0.3%.
+- **Not changed.** PREREGISTRATION v1.0 §4.8 stands as written.
+- Options for the owner, to decide **before** any live data exists:
+  - (a) Keep it as is, accepting roughly a 1-in-4 chance of stopping a working strategy.
+  - (b) Amend in v1.1: criterion 1 becomes "net Sharpe < 0 at 12 months / 40 closed trades, whichever is later"; 6 months stays a checkpoint, judged by criteria 2 and 3 only. Estimated false-stop rate about half of (a), to be confirmed with `research/false_stop.py` at 365 days if chosen.
+- My recommendation: (b). The reason is statistical power, not results; no live result exists yet. Choosing it after live trading starts would be tuning, so it is only legitimate now.

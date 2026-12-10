@@ -227,3 +227,20 @@ Descriptive, from the v1.0 daily BTC/ETH book, 1× cost, 2017-05 → 2024-12 (`r
 | Time to the 20 closed trades the evaluation needs | ~6 months at the average rate, so the "6 months or 20 trades, whichever is later" rule usually lands around month 6 |
 
 None of these is a stop signal by itself. The stop criteria are only the three in PREREGISTRATION §4.8, which the weekly report tracks. A run of 10 losing trades, two quiet months, or a year without a new equity high are all inside what the backtest already produced.
+
+---
+
+## Addendum: false-stop risk of the live criteria (2026-12-10)
+
+`research/false_stop.py`: a 20-day block bootstrap of v1.0's own daily net returns, 10,000 paths of 182 days each. The question: **if the backtest is exactly right, how often do the §4.8 rules stop v1.0 at the 6-month evaluation anyway?**
+
+| Return source | Sharpe of source | P(net Sharpe < 0) | P(DD beyond −18.7%) | P(any stop) |
+|---|---|---|---|---|
+| Pre-holdout, 1× | 1.54 | **19.7%** | 0.2% | 19.7% |
+| Walk-forward, 1× | 1.02 | **29.7%** | 0.3% | 29.7% |
+| Pre-holdout, 2× | 1.48 | **20.8%** | 0.2% | 20.8% |
+| Walk-forward, 2× | 0.95 | **31.6%** | 0.4% | 31.6% |
+
+- **Criterion 2 (drawdown) is well calibrated:** a real edge almost never trips it by chance.
+- **Criterion 1 (Sharpe < 0 at 6 months) is not:** a strategy that is exactly as good as the walk-forward says gets stopped about **1 time in 3** through noise alone. Conversely, a strategy with zero edge passes it about half the time. Six months is too short for a Sharpe test to separate the two.
+- **Nothing is changed.** The pre-registered criteria stand unless the owner amends them. Any amendment must happen **before live trading starts** (while no live data exists, so it can't be tuned to results), as a versioned change with the reason logged. See DECISIONS D-017.
