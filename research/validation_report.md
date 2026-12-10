@@ -118,3 +118,16 @@ BTC/ETH 50/50, same sizing, costs and rebalance rules as v1.0. Sharpe at 1× (WF
 - **None of the simpler trend rules beats v1.0.** All three are highly correlated with it (0.92–0.95), which is what you would expect if they capture the same underlying trend effect. v1.0 stays.
 - **The important finding is C3.** In 2021–2024, plain vol-targeted buy-and-hold had about the same Sharpe as v1.0 (0.97 vs 0.95 at 2×). The trend timing's value in that period was **drawdown control** (−16% vs −36%), not a better risk-adjusted return. Over the full pre-holdout sample, timing did add Sharpe (1.54 vs 1.14), mostly from 2017–2020. Be honest about this when presenting results: "same Sharpe, less than half the drawdown" is the recent-period claim.
 - With N = 6, v1.0's DSR is still ≥ 0.99, but every extra variant raises the bar.
+
+## Reference: live failure criterion #2 levels (`research/dd_windows.py`)
+Worst drawdown in any rolling window of the backtest (v1.0, 1× cost, pre-holdout), and the live stop level at 1.5× that.
+
+| Live window | Backtest worst DD | **Stop the strategy if live DD is beyond** |
+|---|---|---|
+| 30 days | −9.0% | −13.5% |
+| 91 days | −9.9% | −14.8% |
+| **182 days (6-month evaluation)** | −12.5% | **−18.7%** |
+| 365 days | −13.0% | −19.5% |
+| 730 days | −15.6% | −23.3% |
+
+Note: at 6 months this criterion (−18.7%) is tighter than the 25% kill switch, so the evaluation rule would stop the strategy before the kill switch fires.

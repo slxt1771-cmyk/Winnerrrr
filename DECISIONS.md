@@ -49,3 +49,6 @@ One Alpaca paper account can only hold one strategy's positions. The daily varia
 
 ## D-014 (2026-12-10): Missing bar = 10 one-minute retries, then halt
 A daily candle can arrive a few seconds late. The runner retries for 10 minutes before the "missing expected bar" kill switch fires.
+
+## D-015 (2026-12-10): Actual fees synced from Alpaca's CFEE activities, stored raw
+Fill logs carry an *estimated* fee (rate × quantity). Each cycle also stores Alpaca's own crypto fee records (`/v2/account/activities/CFEE`) raw in `fee_activities`. Failure criterion #3 (cost per round trip ≤ 2× the assumption) should use these. Their field mapping is unverified until real paper data exists, so the weekly report does not parse them yet.

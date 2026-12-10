@@ -1,0 +1,37 @@
+{
+  "source": "v1.0 daily portfolio, 1x cost, pre-holdout",
+  "by_window_days": {
+    "30": {
+      "backtest_worst_dd": -0.09016089614733747,
+      "stop_if_live_dd_beyond": -0.1352413442210062
+    },
+    "60": {
+      "backtest_worst_dd": -0.0985950465978005,
+      "stop_if_live_dd_beyond": -0.14789256989670074
+    },
+    "91": {
+      "backtest_worst_dd": -0.0985950465978005,
+      "stop_if_live_dd_beyond": -0.14789256989670074
+    },
+    "182": {
+      "backtest_worst_dd": -0.12498775852075972,
+      "stop_if_live_dd_beyond": -0.18748163778113958
+    },
+    "273": {
+      "backtest_worst_dd": -0.13012510132463573,
+      "stop_if_live_dd_beyond": -0.1951876519869536
+    },
+    "365": {
+      "backtest_worst_dd": -0.13012510132463573,
+      "stop_if_live_dd_beyond": -0.1951876519869536
+    },
+    "547": {
+      "backtest_worst_dd": -0.14236012874729398,
+      "stop_if_live_dd_beyond": -0.21354019312094097
+    },
+    "730": {
+      "backtest_worst_dd": -0.15562749951575694,
+      "stop_if_live_dd_beyond": -0.2334412492736354
+    }
+  }
+}

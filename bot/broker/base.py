@@ -81,6 +81,10 @@ class Broker(ABC):
     @abstractmethod
     def cancel(self, order_id: str) -> None: ...
 
+    def get_fee_activities(self, after: datetime | None = None) -> list[dict]:
+        """Actual fees charged by the venue (raw records). Default: none available."""
+        return []
+
     @abstractmethod
     def find_order_by_client_id(self, client_id: str) -> OrderStatus | None:
         """Look up an order by our own id (crash recovery). None if the venue never saw it."""

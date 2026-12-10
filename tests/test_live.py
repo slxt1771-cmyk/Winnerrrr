@@ -256,3 +256,10 @@ def test_executor_zero_min_order_size_reports_done(tmp_path):
     res = Executor(b, RiskManager(tmp_path / "h", clock=clock), Store(tmp_path / "s.sqlite"),
                    clock=clock, sleep=clock.sleep).rebalance("BTC/USD", 0.01, 50000.0, "c1", {"BTC/USD": 0.5})
     assert res.status == "done" and len(b.orders) == 1
+
+
+def test_fee_activities_idempotent(tmp_path):
+    s = Store(tmp_path / "f.sqlite")
+    rows = [{"id": "a1", "net_amount": "-0.25"}, {"id": "a2", "net_amount": "-0.10"}]
+    assert s.record_fee_activities(rows) == 2
+    assert s.record_fee_activities(rows) == 0

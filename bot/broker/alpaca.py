@@ -99,3 +99,16 @@ class AlpacaBroker(Broker):
         except Exception:
             return None
         return self.get_order(str(o.id))
+
+    def get_fee_activities(self, after=None) -> list[dict]:
+        """Crypto fee records (activity type CFEE) from GET /v2/account/activities/CFEE.
+        alpaca-py 0.45 has no wrapper, so this uses the client's raw REST call. The schema is
+        stored as-is; the field mapping is verified once real paper data exists (DECISIONS D-015)."""
+        params = {"direction": "asc", "page_size": 100}
+        if after is not None:
+            params["after"] = after.isoformat()
+        try:
+            rows = self.trading.get("/account/activities/CFEE", params)
+        except Exception:
+            return []
+        return list(rows) if isinstance(rows, list) else []
