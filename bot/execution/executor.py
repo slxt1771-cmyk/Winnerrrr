@@ -159,6 +159,9 @@ class Executor:
 
         if left(remaining):  # passive window over: take liquidity
             q = self.b.get_quote(symbol)
+            if self.risk.check_quote_fresh(q.ts):  # the price sanity check needs a live mid
+                res.status, res.note = "blocked", "stale quote"
+                return res
             chk = self.risk.approve_order(side, remaining, intended, None, q.mid, post_trade_weights)
             if not chk.ok:
                 res.status, res.note = "blocked", chk.reason

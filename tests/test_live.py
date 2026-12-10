@@ -431,3 +431,14 @@ def test_tax_export_matches_every_sell_on_runner_fills(tmp_path, two_assets):
     bk, *_ = _run_days(tmp_path, two_assets, 200)
     rows = realized_lots(bk.store.fills())
     assert rows and all(r["date_acquired"] != "UNMATCHED" for r in rows)
+
+
+def test_market_fallback_refuses_stale_quote(tmp_path):
+    clock = Clock(datetime(2026, 1, 1, tzinfo=UTC))
+    old = clock()
+    b = SimBroker(1000, lambda s: Quote(49990.0, 50010.0, old))   # quote never updates
+    risk = RiskManager(tmp_path / "h", clock=clock)
+    ex = Executor(b, risk, Store(tmp_path / "s.sqlite"), clock=clock, sleep=clock.sleep, max_passive=timedelta(0))
+    clock.sleep(600)
+    res = ex.rebalance("BTC/USD", 0.01, 50000.0, "c1", {"BTC/USD": 0.5})
+    assert res.status == "blocked" and not b.orders and risk.halted
