@@ -154,7 +154,8 @@ def build(db: Path, days: int = 7, now: datetime | None = None) -> str:
         lines += [f"- Fills: {len(fw)} (buys {int((fw.side == 'buy').sum())}, sells {int((fw.side == 'sell').sum())}); "
                   f"notional ${fw.notional.sum():,.2f}",
                   f"- Fees (estimated): ${usd_fee.sum():,.2f} = {usd_fee.sum() / fw.notional.sum() * 1e4:.1f} bps of notional",
-                  f"- Maker share: {(fw.liquidity == 'maker').mean():.0%}",
+                  f"- Maker share: {(fw.liquidity == 'maker').mean():.0%} (paper/simulated maker fills are "
+                  "optimistic: not evidence for live maker rates, CLAUDE.md §11)",
                   f"- Avg spread at order time: {fw.spread_bps.mean():.2f} bps; "
                   f"avg fill vs bar close (intended): {slip.mean():+.1f} bps",
                   "", fw[["ts", "symbol", "side", "qty", "fill_price", "liquidity", "fee_est", "fee_asset"]]
