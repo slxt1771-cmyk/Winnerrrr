@@ -424,3 +424,10 @@ def test_report_failure_criteria_section():
     # cost/side: buy 0.25% fee + 0.10% slip, sell ~0.2275% fee + ~0.09% slip -> round trip ~0.67%
     assert "Avg cost per round trip (fees + spread/slippage vs bar close): 0.67%" in txt
     assert stop_dd_level(10)[0] == 30 and stop_dd_level(5000)[0] == 730
+
+
+def test_tax_export_matches_every_sell_on_runner_fills(tmp_path, two_assets):
+    from reports.tax_export import realized_lots
+    bk, *_ = _run_days(tmp_path, two_assets, 200)
+    rows = realized_lots(bk.store.fills())
+    assert rows and all(r["date_acquired"] != "UNMATCHED" for r in rows)
