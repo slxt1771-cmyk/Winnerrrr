@@ -5,7 +5,7 @@ Plan: `CLAUDE.md`. Evidence: `RESEARCH.md`. Frozen rules: `PREREGISTRATION.md`. 
 
 ## Run the research pipeline
 ```bash
-pip install -e '.[dev]'
+pip install -c constraints.txt -e '.[dev]'   # exact validated versions
 python -m pytest -q                       # mandatory tests
 python -m scripts.fetch_data              # download/extend hourly history -> data/, integrity report
 python -m research.backtest               # pre-holdout backtest (2025+ data is never loaded)

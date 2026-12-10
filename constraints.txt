@@ -1,0 +1,21 @@
+# Exact versions the v1.0 validation and test suite ran on (2026-12-10, Python 3.13).
+# Install with:  pip install -c constraints.txt -e '.[dev,live]'
+# Bar aggregation and resampling depend on pandas semantics: upgrading pandas/numpy is a change
+# to re-verify (full pytest + re-run research.backtest and compare), not a routine update.
+numpy==2.5.3
+pandas==3.0.5
+python-dateutil==2.9.0.post0
+requests==2.34.2
+urllib3==2.8.0
+certifi==2026.10.18
+idna==3.20
+charset-normalizer==3.5.1
+PyYAML==6.0.3
+tabulate==0.10.0
+pytest==9.1.1
+alpaca-py==0.45.0
+pydantic==2.13.5
+pydantic_core==2.46.5
+msgpack==1.2.4
+sseclient-py==1.9.0
+websockets==17.4

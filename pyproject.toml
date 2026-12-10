@@ -4,8 +4,8 @@ version = "0.1.0"
 description = "Pre-registered, long-only, vol-targeted Donchian trend ensemble on BTC/ETH (Alpaca spot)."
 requires-python = ">=3.11"
 dependencies = [
-    "numpy>=1.26",
-    "pandas>=2.1",
+    "numpy>=2.0,<3",
+    "pandas>=3.0,<4",
     "requests>=2.31",
     "pyyaml>=6.0",
     "tabulate>=0.9",
@@ -13,7 +13,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]
-live = ["alpaca-py>=0.30"]
+live = ["alpaca-py>=0.45,<0.46"]  # CFEE fetch + order fields verified on 0.45
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
