@@ -242,8 +242,17 @@ def equity_checks(book: Book, equity: float, now: datetime) -> bool:
     book.store.set("peak_equity", peak)
     day = now.strftime("%Y-%m-%d")
     if book.store.get("sod_date") != day:
+        # Start-of-day equity = the last equity seen in the hour before 00:00 UTC, if any. Taking
+        # the first reading AFTER midnight would let a drop during a restart/outage across
+        # midnight go unseen by the daily-loss switch.
+        sod = equity
+        last = book.store.get("last_equity")
+        midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
+        if last is not None and midnight - timedelta(hours=1) <= datetime.fromisoformat(last[0]) < midnight:
+            sod = last[1]
         book.store.set("sod_date", day)
-        book.store.set("sod_equity", equity)
+        book.store.set("sod_equity", sod)
+    book.store.set("last_equity", [now.isoformat(), equity])
     return book.risk.check_equity(equity, peak, book.store.get("sod_equity", equity))
 
 
@@ -268,6 +277,9 @@ def apply_cashflows(book: Book, equity: float) -> None:
         for key in ("peak_equity", "sod_equity"):
             if st.get(key) is not None:
                 st.set(key, st.get(key) * k)
+        if st.get("last_equity") is not None:      # may become the next start-of-day baseline
+            ts, e = st.get("last_equity")
+            st.set("last_equity", [ts, e * k])
         st.set("cashflow_applied_id", flows[-1]["id"])
         st.event("info", f"applied cash flow(s) {total:+.2f} to kill-switch baselines")
 

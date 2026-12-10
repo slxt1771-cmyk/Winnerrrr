@@ -87,3 +87,25 @@ def test_report_survives_mixed_iso_timestamps(tmp_path):
     st.con.commit()
     txt = build(tmp_path / "daily.sqlite", days=30, now=datetime(2026, 1, 5, tzinfo=timezone.utc))
     assert "Since inception: +1.00%" in txt
+
+
+def test_daily_loss_seen_across_an_outage_spanning_midnight(tmp_path):
+    b = book(tmp_path)
+    equity_checks(b, 1000.0, datetime(2026, 3, 1, 23, 50, tzinfo=timezone.utc))
+    equity_checks(b, 940.0, datetime(2026, 3, 2, 2, 0, tzinfo=timezone.utc))     # down 23:50-02:00
+    assert b.risk.halted and b.store.get("sod_equity") == 1000.0
+
+
+def test_long_outage_does_not_use_a_stale_start_of_day(tmp_path):
+    b = book(tmp_path)
+    equity_checks(b, 1000.0, datetime(2026, 3, 1, 18, 0, tzinfo=timezone.utc))   # > 1 h before midnight
+    equity_checks(b, 940.0, datetime(2026, 3, 2, 9, 0, tzinfo=timezone.utc))
+    assert not b.risk.halted and b.store.get("sod_equity") == 940.0
+
+
+def test_withdrawal_just_before_midnight_is_not_a_daily_loss(tmp_path):
+    b = book(tmp_path)
+    equity_checks(b, 1000.0, datetime(2026, 3, 1, 23, 50, tzinfo=timezone.utc))
+    b.store.record_cashflow(-300.0, "withdrawal")
+    equity_checks(b, 700.0, datetime(2026, 3, 2, 0, 5, tzinfo=timezone.utc))
+    assert not b.risk.halted and b.store.get("sod_equity") == 700.0
