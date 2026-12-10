@@ -80,3 +80,9 @@ Not in CLAUDE.md §5, added because three existing safeguards silently depend on
 - At startup (before any bar is fetched) and every 10 minutes, the runner compares local time with Coinbase's public `/time` (latency-corrected). If |skew| > 30 s, **every book halts** (`MAX_CLOCK_SKEW_S`, hard-coded in `risk/manager.py`).
 - If the time server can't be reached, that's only a warning: network trouble is already caught by the missing-bar and stale-quote checks.
 - Measured skew in this container: 0.2 s. Runbook: check `timedatectl` / NTP, then clear the halt as usual.
+
+## D-020 (2026-12-10): Atomic recovery; reconciliation deferred while an order is in flight
+Two interaction bugs between crash recovery (D-016) and reconciliation, both found on review and reproduced by tests that fail on the old code:
+1. **Recovery is now one SQLite transaction** (`Store.transaction()`): recovered fills, their order statuses and the updated ledger commit together. Before, a cycle that recovered a fill and then failed (say Coinbase down after a crash) lost the fill from the ledger: a false mismatch halt. A crash between `record_fill` and the status update could also log a fill twice in the trade log.
+2. **A symbol with an order still in flight is not reconciled or synced at the end of the cycle.** Before, the ledger was overwritten with the broker position, which can already include part of that order's fill; recovery then booked the whole fill again next cycle, causing a false mismatch halt. Its reconciliation now happens next cycle, right after recovery settles the order.
+Neither change relaxes a check: every position is still reconciled, at the first point where its quantity is final.

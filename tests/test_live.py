@@ -607,3 +607,96 @@ def test_submodel_event_log_matches_backtest_transitions(run200):
     # idempotent: replaying a cycle's rows adds nothing
     rows = [(b, s, n, e, 1.0, None) for b, s, n, e in logged[:5]]
     assert bk.store.record_submodel_events(rows) == 0
+
+
+def _live_data(two_assets, clock):
+    px = {}
+
+    def data_fn(assets):
+        bars = bars_from(two_assets, upto=pd.Timestamp(clock()).floor("h"))
+        for a in bars:
+            px[a] = float(bars[a]["daily"]["close"].iloc[-1])
+        return bars
+    data_fn(None)
+    return data_fn, px
+
+
+def test_recovered_fill_survives_a_failed_cycle(tmp_path, two_assets):
+    """Crash after an order filled -> next cycle recovers it but then fails on data -> the cycle
+    after must not halt on a false mismatch, and the fill is in the trade log exactly once."""
+    start = two_assets["BTC/USD"].index[0] + pd.Timedelta(days=500)
+    clock = Clock((start.floor("D") + pd.Timedelta(days=1, minutes=2)).to_pydatetime())
+    data_fn, px = _live_data(two_assets, clock)
+    broker = SimBroker(1000, lambda s: Quote(px[s] * 0.9999, px[s] * 1.0001, clock()))
+    bk = _book(tmp_path, broker, clock)
+    bk.store.set("ledger", {})
+    bk.store.record_order_intent("cid1", "BTC/USD", "buy", "market", 0.001, None, "c0")
+    oid = broker.submit_market("BTC/USD", "buy", 0.001, "cid1")     # filled at the broker ...
+    bk.store.update_order("cid1", broker_id=oid, status="submitted")  # ... then the process died
+
+    def down(assets):
+        raise ConnectionError("coinbase down")
+    with pytest.raises(ConnectionError):
+        run_cycle(bk, clock(), down, sleep=clock.sleep)
+    run_cycle(bk, clock(), data_fn, sleep=clock.sleep)
+    assert not bk.risk.halted, (tmp_path / "t.HALT").read_text()
+    assert sum(1 for f in bk.store.fills() if f["client_id"] == "cid1") == 1
+
+
+def test_recovery_is_atomic_on_failure(tmp_path):
+    """If anything fails inside recovery, neither the fill nor the status change is kept."""
+    from bot.execution.executor import recover_unresolved_orders
+    clock = Clock(datetime(2026, 1, 1, tzinfo=UTC))
+    b = SimBroker(1000, quote_fn_factory({"BTC/USD": 50000.0}, clock))
+    st = Store(tmp_path / "s.sqlite")
+    st.record_order_intent("cid1", "BTC/USD", "buy", "market", 0.001, None, "c0")
+    st.update_order("cid1", broker_id=b.submit_market("BTC/USD", "buy", 0.001, "cid1"), status="submitted")
+    with pytest.raises(RuntimeError), st.transaction():
+        recover_unresolved_orders(b, st)
+        raise RuntimeError("crash before the ledger was saved")
+    assert st.fills() == [] and len(st.unresolved_orders()) == 1
+    st2 = Store(tmp_path / "s.sqlite")                       # a fresh process sees the same
+    assert st2.fills() == [] and len(st2.unresolved_orders()) == 1
+
+
+class _PartialOnCancelSim(SimBroker):
+    """Limit orders rest; a cancel fills HALF immediately and stays pending_cancel (Alpaca can
+    report a partial fill on an order whose cancel hasn't completed)."""
+
+    def cancel(self, order_id):
+        o = self.orders[order_id]
+        if o["status"] == "new":
+            half, sym = o["qty"] / 2, o["symbol"]
+            if o["side"] == "buy":   # fee in coin
+                self.cash -= half * o["price"]
+                self.positions[sym] = self.positions.get(sym, 0.0) + half * (1 - self.maker_fee)
+            else:                    # fee in USD
+                self.positions[sym] = self.positions.get(sym, 0.0) - half
+                self.cash += half * o["price"] * (1 - self.maker_fee)
+            o.update(status="pending_cancel", lag=self.cancel_lag, filled_qty=half, filled_avg_price=o["price"])
+
+
+def test_inflight_partial_fill_is_not_double_counted(tmp_path, two_assets):
+    full = bars_from(two_assets)
+    tgt = compute_asset_signals(full["BTC/USD"]["daily"]["close"], full["BTC/USD"]["daily"]["close"],
+                                StrategyParams())["targets"]["target"]
+    first = two_assets["BTC/USD"].index[0] + pd.Timedelta(days=500)
+    label = tgt[(tgt.index >= first.floor("D")) & (tgt > 0.05)].index[0]       # a day BTC should be long
+    clock = Clock((label + pd.Timedelta(days=1, minutes=2)).to_pydatetime())
+    data_fn, px = _live_data(two_assets, clock)
+    broker = _PartialOnCancelSim(1000, lambda s: Quote(px[s] * 0.9999, px[s] * 1.0001, clock()),
+                                 cancel_lag=10**6)
+    bk = _book(tmp_path, broker, clock)
+    bk.store.set("ledger", {})
+    bk.store.set("pending", {"BTC/USD": True})                                  # force a rebalance now
+    run_cycle(bk, clock(), data_fn, sleep=clock.sleep)
+    assert broker.positions.get("BTC/USD", 0) > 0 and len(bk.store.unresolved_orders()) >= 1
+    assert not bk.risk.halted, (tmp_path / "t.HALT").read_text()
+    for o in broker.orders.values():                                            # cancels complete
+        if o["status"] == "pending_cancel":
+            o["lag"] = 1
+    broker.cancel_lag = 1                                                       # and new ones settle
+    clock.t += timedelta(days=1)
+    run_cycle(bk, clock(), data_fn, sleep=clock.sleep)
+    assert not bk.risk.halted, (tmp_path / "t.HALT").read_text()
+    assert bk.store.unresolved_orders() == []

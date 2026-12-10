@@ -8,12 +8,14 @@ Tables
   events  : info/warnings/halts
   submodel_events : append-only sub-model entries/exits (a "closed trade" in the prereg = one
                     sub-model round trip; this is the audit trail for the 20-trade evaluation)
-Every write commits immediately, so state survives a crash at any point.
+Every write commits immediately, so state survives a crash at any point, except inside
+`with store.transaction():`, where a group of writes commits together or not at all.
 """
 from __future__ import annotations
 
 import json
 import sqlite3
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -48,6 +50,27 @@ class Store:
         self.con.row_factory = sqlite3.Row
         self.con.executescript(SCHEMA)
         self.con.commit()
+        self._tx_depth = 0
+
+    def _commit(self) -> None:
+        if self._tx_depth == 0:
+            self.con.commit()
+
+    @contextmanager
+    def transaction(self):
+        """Group writes atomically: all commit at the end, or none if an exception escapes
+        (or the process dies) inside the block."""
+        self._tx_depth += 1
+        try:
+            yield self
+        except BaseException:
+            self._tx_depth -= 1
+            if self._tx_depth == 0:
+                self.con.rollback()
+            raise
+        self._tx_depth -= 1
+        if self._tx_depth == 0:
+            self.con.commit()
 
     # -- kv
     def get(self, key: str, default=None):
@@ -58,20 +81,20 @@ class Store:
         self.con.execute("INSERT INTO kv(key,value,updated) VALUES(?,?,?) "
                          "ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated=excluded.updated",
                          (key, json.dumps(value), now_iso()))
-        self.con.commit()
+        self._commit()
 
     # -- orders
     def record_order_intent(self, client_id, symbol, side, kind, qty, limit_price, cycle) -> None:
         t = now_iso()
         self.con.execute("INSERT INTO orders VALUES (?,?,?,?,?,?,?,?,?,?,?)",
                          (client_id, None, symbol, side, kind, qty, limit_price, "intent", t, t, cycle))
-        self.con.commit()
+        self._commit()
 
     def update_order(self, client_id, **fields) -> None:
         fields["updated"] = now_iso()
         sets = ", ".join(f"{k}=?" for k in fields)
         self.con.execute(f"UPDATE orders SET {sets} WHERE client_id=?", (*fields.values(), client_id))
-        self.con.commit()
+        self._commit()
 
     def unresolved_orders(self) -> list[dict]:
         rows = self.con.execute("SELECT * FROM orders WHERE status IN ('intent','submitted')").fetchall()
@@ -82,18 +105,18 @@ class Store:
         f.setdefault("ts", now_iso())
         cols = ", ".join(f)
         self.con.execute(f"INSERT INTO fills ({cols}) VALUES ({', '.join('?' * len(f))})", tuple(f.values()))
-        self.con.commit()
+        self._commit()
 
     def fills(self) -> list[dict]:
         return [dict(r) for r in self.con.execute("SELECT * FROM fills ORDER BY id")]
 
     def record_equity(self, equity: float, cash: float, positions: dict) -> None:
         self.con.execute("INSERT INTO equity VALUES (?,?,?,?)", (now_iso(), equity, cash, json.dumps(positions)))
-        self.con.commit()
+        self._commit()
 
     def event(self, level: str, message: str) -> None:
         self.con.execute("INSERT INTO events VALUES (?,?,?)", (now_iso(), level, message))
-        self.con.commit()
+        self._commit()
 
     def record_submodel_events(self, rows: list[tuple]) -> int:
         """rows: (bar, symbol, lookback, event, close, stop). Idempotent per (bar, symbol,
@@ -101,7 +124,7 @@ class Store:
         ts = now_iso()
         cur = self.con.executemany(
             "INSERT OR IGNORE INTO submodel_events VALUES (?,?,?,?,?,?,?)", [(ts, *r) for r in rows])
-        self.con.commit()
+        self._commit()
         return cur.rowcount
 
     def record_fee_activities(self, rows: list[dict]) -> int:
@@ -112,7 +135,7 @@ class Store:
             cur = self.con.execute("INSERT OR IGNORE INTO fee_activities VALUES (?,?,?)",
                                    (rid, str(r.get("transaction_time") or r.get("date") or now_iso()), json.dumps(r)))
             n += cur.rowcount
-        self.con.commit()
+        self._commit()
         return n
 
     def close(self) -> None:
