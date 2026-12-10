@@ -21,6 +21,7 @@ python -m scripts.check_alpaca            # Phase 0 exit check (needs paper keys
 python -m bot.runner                      # paper books from config/settings.yaml, forever
 python -m bot.data.spread_logger          # run continuously (7+ days needed)
 python -m reports.make_report --book daily
+python -m reports.evaluate --book daily      # Phase 5: mechanical CONTINUE/STOP per prereg §8 (no verdict before 6 months AND 20 trades)
 python -m reports.tax_export --book daily --year 2027   # Form 8949-style FIFO lots, to reconcile against the 1099-DA
 python -m reports.spread_heatmap
 python -m bot.status                      # one-screen status of every book

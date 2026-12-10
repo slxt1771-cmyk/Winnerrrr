@@ -53,6 +53,18 @@ def daily_sharpe(e: pd.Series) -> float:
     return float(r.mean() / r.std() * math.sqrt(365)) if len(r) > 2 and r.std() > 0 else float("nan")
 
 
+def cost_per_round_trip(fills: pd.DataFrame) -> float | None:
+    """§4.8 criterion 3: mean per-fill cost (fee in USD + fill vs intended bar-close price, signed
+    so paying up is a cost) x 2. Same definition as the backtest's per-side cost assumption."""
+    if fills.empty:
+        return None
+    px_fee = fills.apply(lambda x: x.fee_est * (x.fill_price if x.fee_asset != "USD" else 1), axis=1)
+    fee_frac = px_fee / fills.notional
+    ip = fills.intended_price.fillna(fills.fill_price)
+    slip = (fills.fill_price / ip - 1) * fills.side.map({"buy": 1, "sell": -1})
+    return 2 * float((fee_frac + slip).mean())
+
+
 def failure_criteria(eq: pd.DataFrame, fills: pd.DataFrame, flows: pd.DataFrame | None = None) -> list[str]:
     """Live numbers next to the pre-registered stop criteria. Formal evaluation happens only at
     6 months AND 20 closed sub-model trades (whichever is later); before that this is monitoring."""
@@ -66,15 +78,11 @@ def failure_criteria(eq: pd.DataFrame, fills: pd.DataFrame, flows: pd.DataFrame 
     lvl = stop_dd_level(elapsed)
     out.append(f"2. Max drawdown since inception: {mdd:.1%}"
                + (f" (stop level for a {lvl[0]}-day window: {lvl[1]:.1%})" if lvl else " (dd_windows.json missing)"))
-    if fills.empty:
+    rt = cost_per_round_trip(fills)
+    if rt is None:
         out.append("3. Cost per round trip: no fills yet")
     else:
-        px_fee = fills.apply(lambda x: x.fee_est * (x.fill_price if x.fee_asset != "USD" else 1), axis=1)
-        fee_bps = px_fee / fills.notional
-        ip = fills.intended_price.fillna(fills.fill_price)
-        slip = (fills.fill_price / ip - 1) * fills.side.map({"buy": 1, "sell": -1})
-        per_side = float((fee_bps + slip).mean())
-        out.append(f"3. Avg cost per round trip (fees + spread/slippage vs bar close): {2 * per_side:.2%} "
+        out.append(f"3. Avg cost per round trip (fees + spread/slippage vs bar close): {rt:.2%} "
                    f"(assumed {BASE_ROUND_TRIP:.2%}; stop if > {2 * BASE_ROUND_TRIP:.2%})")
     out += context_lines(e)
     return out + [""]

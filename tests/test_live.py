@@ -818,3 +818,12 @@ def test_heartbeat_continues_during_long_cycle_waits(tmp_path):
     a._last_beat = None
     bk.executor.sleep(0)                                # an executor wait...
     assert (tmp_path / "hb").exists()                   # ...keeps the dead-man check alive
+
+
+def test_evaluator_reads_runner_db(run200):
+    from reports.evaluate import evaluate
+    bk = run200[1]
+    res = evaluate(bk.store.path)
+    assert res["verdict"] in ("NOT_YET", "CONTINUE", "STOP") and res["closed_submodel_trades"] >= 0
+    assert set(res["asset_round_trips"]) <= set(bk.assets)
+    print(res)
