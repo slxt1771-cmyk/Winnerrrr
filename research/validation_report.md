@@ -91,3 +91,15 @@ Fills happen N hours after the bar close instead of at it; order size is still d
 - The drift is consistently against us: after a breakout signal, price tends to keep moving in the signal's direction. That fits a real trend effect rather than a backtest artifact. It is also a small argument against a long maker-order wait. In the worst case, a 30-minute limit-order wait costs about as much (≈5 bps) as the taker-vs-maker fee difference saves (10 bps).
 - The 4h variant behaves the same (+3 to +7 bps per fill, Sharpe unchanged).
 - (Numbers updated after fixing an engine bug in delayed-fill mode: a full exit could leave a residual position. The pre-registered results were unaffected, because they use no delay.)
+
+## Addendum: local-low mean-reversion sleeve (variant #3, `research/PREREG_SLEEVE_v1.md`)
+**Rejected** under its pre-registered criteria. BTC daily, pre-holdout.
+
+| Cost | Calibration Sharpe | Walk-forward Sharpe | Pre-holdout CAGR | Max DD | Win rate | Fee drag |
+|---|---|---|---|---|---|---|
+| 1× | 0.17 | −0.34 | −1.3% | −19% | 65% | > 100% of gross |
+| 2× | −0.11 | **−0.73** | −4.4% | −33% | 65% | > 100% of gross |
+
+- S1 fails (walk-forward −0.73 vs ≥ 0.5), S2 fails (DSR 0.13), S3 passes (correlation with trend 0.36).
+- It wins often but makes too little per trade to pay 0.80% per round trip. This is the fee-math warning from RESEARCH.md in action. It is not added to v1.1.
+- With N = 3, the trend v1.0 DSR is re-computed at 0.9998: A2 still passes.
