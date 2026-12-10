@@ -25,6 +25,8 @@ python -m reports.tax_export --book daily --year 2027   # Form 8949-style FIFO l
 python -m reports.spread_heatmap
 python -m bot.status                      # one-screen status of every book
 python -m scripts.preflight               # what still blocks the next phase (PASS / TODO / FAIL)
+python -m bot.cashflow --book daily --amount 500   # record a deposit (negative = withdrawal), D-022
+sudo bash deploy/install.sh <clone-url>   # always-on box: install + start the spread logger (no keys needed)
 ```
 Deployment on an always-on machine: `deploy/SETUP.md`. A halt writes `state/<book>.HALT`; read it, fix the cause, delete it, then restart.
 
