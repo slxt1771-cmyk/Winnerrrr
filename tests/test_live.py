@@ -296,3 +296,28 @@ def test_runner_fuzz_no_false_halts(tmp_path, seed):
     assert bk.store.get("ledger") == broker.get_positions()
     if bk.risk.halted:  # only a genuine equity kill switch is acceptable here
         assert "drawdown" in bk.risk.halt_file.read_text() or "daily loss" in bk.risk.halt_file.read_text()
+
+
+def test_alpaca_client_id_lookup_only_none_on_404():
+    """Crash recovery must not mark an order never_submitted because of a network blip."""
+    from bot.broker.alpaca import AlpacaBroker
+
+    class Err(Exception):
+        def __init__(self, code):
+            super().__init__(f"http {code}")
+            self.status_code = code
+
+    class Trading:
+        def __init__(self, code):
+            self.code = code
+
+        def get_order_by_client_id(self, cid):
+            raise Err(self.code)
+
+    b = AlpacaBroker.__new__(AlpacaBroker)  # skip the network-touching constructor
+    b.trading = Trading(404)
+    assert b.find_order_by_client_id("x") is None
+    for code in (500, 503, None):
+        b.trading = Trading(code)
+        with pytest.raises(Err):
+            b.find_order_by_client_id("x")

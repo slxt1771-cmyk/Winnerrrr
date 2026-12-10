@@ -9,10 +9,18 @@ Notes (see DECISIONS.md):
 """
 from __future__ import annotations
 
+import logging
 import os
 from datetime import timezone
 
 from bot.broker.base import Account, AssetRules, Broker, OrderRejected, OrderStatus, Quote
+
+log = logging.getLogger(__name__)
+
+
+def is_not_found(e: Exception) -> bool:
+    """True only for an HTTP 404 from Alpaca (alpaca-py APIError exposes status_code)."""
+    return getattr(e, "status_code", None) == 404
 
 
 def _norm(symbol: str) -> str:
@@ -90,14 +98,20 @@ class AlpacaBroker(Broker):
     def cancel(self, order_id: str) -> None:
         try:
             self.trading.cancel_order_by_id(order_id)
-        except Exception:
-            pass  # already filled/canceled; the caller re-reads status
+        except Exception as e:
+            # Usually "already filled/canceled". The caller always re-reads status afterwards.
+            log.info("cancel %s: %s", order_id, e)
 
     def find_order_by_client_id(self, client_id: str) -> OrderStatus | None:
+        # Only a definite "not found" means the order never reached Alpaca. Any other error
+        # (timeout, 5xx, auth) must propagate: crash recovery would otherwise mark a live,
+        # possibly filling order as never_submitted and lose track of it.
         try:
             o = self.trading.get_order_by_client_id(client_id)
-        except Exception:
-            return None
+        except Exception as e:
+            if is_not_found(e):
+                return None
+            raise
         return self.get_order(str(o.id))
 
     def get_fee_activities(self, after=None) -> list[dict]:
@@ -109,6 +123,8 @@ class AlpacaBroker(Broker):
             params["after"] = after.isoformat()
         try:
             rows = self.trading.get("/account/activities/CFEE", params)
-        except Exception:
+        except Exception as e:
+            # Fee sync is bookkeeping only and idempotent; the next cycle retries.
+            log.warning("CFEE fetch failed: %s", e)
             return []
         return list(rows) if isinstance(rows, list) else []
