@@ -37,7 +37,25 @@ HOLDOUT_START = pd.Timestamp("2025-01-01", tz="UTC")
 TAKER_FEE = 0.0025
 HALF_SPREAD_PROVISIONAL = 0.0010
 SLIPPAGE_BUFFER = 0.0005
-BASE_COST = TAKER_FEE + HALF_SPREAD_PROVISIONAL + SLIPPAGE_BUFFER  # 0.40% per side
+MEASURED_COST_FILE = Path(__file__).resolve().parent / "output" / "measured_cost.json"
+
+
+def half_spread(path: Path = MEASURED_COST_FILE) -> tuple[float, str]:
+    """Prereg §5 + D-018: the provisional 0.10% is replaced mechanically once
+    research/measured_cost.py has written an ELIGIBLE measurement (it refuses otherwise).
+    Portfolio half-spread = the larger asset's, matching measured_cost's conservative rule."""
+    try:
+        m = json.loads(path.read_text())
+    except (OSError, ValueError):
+        return HALF_SPREAD_PROVISIONAL, "provisional (no eligible spread measurement yet)"
+    if not m.get("eligible"):
+        return HALF_SPREAD_PROVISIONAL, "provisional (measurement present but not eligible)"
+    hs = max(v["half_spread"] for v in m["assets"].values())
+    return hs, f"measured: median over {m['span_days']:.1f} days of spread logs (D-018)"
+
+
+HALF_SPREAD, HALF_SPREAD_STATUS = half_spread()
+BASE_COST = TAKER_FEE + HALF_SPREAD + SLIPPAGE_BUFFER  # 0.40% per side while provisional
 COSTS = {"1x": BASE_COST, "2x": 2 * BASE_COST, "3x": 3 * BASE_COST,
          "10bps": 0.0010, "25bps": 0.0025, "50bps": 0.0050}
 
@@ -161,8 +179,8 @@ def run_all(include_holdout: bool, equity0: float = 1000.0, min_notional: float 
         "include_holdout": include_holdout,
         "data_end": {a: str(bars[a]["daily"].index[-1].date()) for a in bars},
         "costs_per_side": COSTS,
-        "half_spread_used": HALF_SPREAD_PROVISIONAL,
-        "half_spread_status": "provisional (spread logger not yet run)",
+        "half_spread_used": HALF_SPREAD,
+        "half_spread_status": HALF_SPREAD_STATUS,
         "n_trials_for_dsr": n_trials,
         "git_commit": _git_hash(),
     }, "variants": {}}

@@ -27,3 +27,17 @@ def test_short_or_gappy_log_is_not_eligible():
     hole = (t.dt.dayofweek == 2) & (t.dt.hour == 5)        # every Wednesday 05:00 missing
     assert not measure(df[~hole])["eligible"]
     assert np.isnan(measure(frame(0.0))["assets"]["BTC/USD"]["half_spread"])
+
+
+def test_backtest_uses_measurement_only_when_eligible(tmp_path):
+    import json
+
+    from research.backtest import HALF_SPREAD_PROVISIONAL, half_spread
+    p = tmp_path / "m.json"
+    assert half_spread(p)[0] == HALF_SPREAD_PROVISIONAL                       # no file
+    m = measure(frame(7.01))
+    p.write_text(json.dumps({**m, "eligible": False}))
+    assert half_spread(p)[0] == HALF_SPREAD_PROVISIONAL                       # not eligible
+    p.write_text(json.dumps(m))
+    hs, status = half_spread(p)
+    assert hs == pytest.approx(2e-4) and status.startswith("measured")      # ETH's 4 bps / 2
