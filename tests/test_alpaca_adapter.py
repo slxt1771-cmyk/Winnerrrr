@@ -103,3 +103,39 @@ def test_order_status_quote_and_fees(broker):
     q = broker.get_quote("BTC/USD")
     assert q.ts.tzinfo == timezone.utc and q.bid == 49000.5
     assert broker.get_fee_activities() == [{"id": "x1", "net_amount": "-0.02"}]
+
+
+def _check_broker(broker, tradable=True, fail_eth=False, positions=True, orders=0):
+    t = broker.trading
+
+    def get_asset(sym):
+        t.asset_calls.append(sym)
+        if fail_eth and sym.startswith("ETH"):
+            raise RuntimeError("boom")
+        return NS(tradable=tradable, fractionable=True, min_order_size="0.0001",
+                  min_trade_increment="0.000000001", price_increment="0.01")
+    t.get_asset = get_asset
+    t.get_orders = lambda: [object()] * orders
+    if not positions:
+        t.get_all_positions = lambda: []
+    q = NS(bid_price=100.0, ask_price=100.1, timestamp=datetime(2026, 1, 1, tzinfo=timezone.utc))
+    broker.data = NS(get_crypto_latest_quote=lambda req: {req.symbol_or_symbols: q})
+    return broker
+
+
+def test_phase0_check_pass_and_slashless_symbols(broker):
+    from scripts.check_alpaca import run_checks
+    out = run_checks(_check_broker(broker, positions=False))
+    assert out["verdict"] == "PASS" and out["problems"] == [] and out["warnings"] == []
+    assert broker.trading.asset_calls == ["BTCUSD", "ETHUSD", "SOLUSD"]   # never "BTC/USD" in a URL
+
+
+def test_phase0_check_reports_instead_of_crashing(broker):
+    from scripts.check_alpaca import run_checks
+    out = run_checks(_check_broker(broker, fail_eth=True, orders=2))
+    assert out["verdict"] == "FAIL" and "ETH/USD" in out["problems"][0]
+    assert "error" in out["assets"]["ETH/USD"] and "quote" in out["assets"]["SOL/USD"]   # kept going
+    assert any("already holds" in w for w in out["warnings"]) and any("open order" in w for w in out["warnings"])
+    broker.trading.asset_calls.clear()
+    out = run_checks(_check_broker(broker, tradable=False))
+    assert out["verdict"] == "FAIL" and "BTC/USD is not tradable" in out["problems"]

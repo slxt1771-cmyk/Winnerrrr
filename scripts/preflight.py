@@ -50,7 +50,12 @@ def check_phase0() -> tuple[str, str]:
     if not p.exists():
         return "TODO", "Phase 0 check not run: python -m scripts.check_alpaca"
     d = json.loads(p.read_text())
-    ok = d.get("crypto_enabled", d.get("account", {}).get("crypto_enabled"))
+    if "verdict" in d:   # current check_alpaca: crypto enabled AND BTC/ETH tradable with rules/quotes
+        if d["verdict"] == "PASS":
+            warn = f" ({len(d.get('warnings', []))} warning(s) in alpaca_check.json)" if d.get("warnings") else ""
+            return "PASS", "Phase 0 check passed" + warn
+        return "FAIL", "Phase 0 check: " + "; ".join(d.get("problems", [])[:3])
+    ok = d.get("crypto_enabled", d.get("account", {}).get("crypto_enabled"))   # older output format
     return ("PASS", "Phase 0 check ran; crypto enabled") if ok else ("FAIL", "Phase 0 check: crypto NOT enabled")
 
 

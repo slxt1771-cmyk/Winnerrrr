@@ -71,16 +71,20 @@ class AlpacaBroker(Broker):
         ts = q.timestamp if q.timestamp.tzinfo else q.timestamp.replace(tzinfo=timezone.utc)
         return Quote(bid=float(q.bid_price), ask=float(q.ask_price), ts=ts)
 
-    def get_asset_rules(self, symbol: str) -> AssetRules:
-        # alpaca-py puts the symbol straight into the URL path, so "BTC/USD" would become
-        # /assets/BTC/USD. Use the slashless form; fall back to an encoded slash on a 404.
+    def get_asset(self, symbol: str):
+        """Raw alpaca-py Asset. alpaca-py puts the symbol straight into the URL path, so
+        "BTC/USD" would become /assets/BTC/USD. Use the slashless form; fall back to an
+        encoded slash on a 404."""
         try:
-            a = self.trading.get_asset(symbol.replace("/", ""))
+            return self.trading.get_asset(symbol.replace("/", ""))
         except Exception as e:
             if not is_not_found(e):
                 raise
             from urllib.parse import quote
-            a = self.trading.get_asset(quote(symbol, safe=""))
+            return self.trading.get_asset(quote(symbol, safe=""))
+
+    def get_asset_rules(self, symbol: str) -> AssetRules:
+        a = self.get_asset(symbol)
         return AssetRules(min_order_size=float(a.min_order_size or 0),
                           min_trade_increment=float(a.min_trade_increment or 0),
                           price_increment=float(a.price_increment or 0))
