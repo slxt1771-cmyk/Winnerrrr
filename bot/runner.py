@@ -233,7 +233,7 @@ def build_books(cfg: dict, state_dir: Path, dry_run: bool = False) -> list[Book]
         if isinstance(broker, SimBroker):   # sim books persist their simulated account in the store
             saved = store.get("sim_account")
             if saved:
-                broker.cash, broker.positions = saved["cash"], saved["positions"]
+                broker.restore(saved)
         risk = RiskManager(state_dir / f"{bc['name']}.HALT", alert=alert)
         books.append(Book(bc["name"], bc["variant"], bc["assets"], bc["alloc"], broker, store, risk, alert))
     return books
@@ -276,7 +276,7 @@ def main() -> None:
                 b.alert("error", f"cycle failed: {e!r}")
                 b.store.event("error", repr(e))
             if isinstance(b.broker, SimBroker):
-                b.store.set("sim_account", {"cash": b.broker.cash, "positions": b.broker.positions})
+                b.store.set("sim_account", b.broker.snapshot())
         if now - last_watch >= timedelta(minutes=10):
             for b in books:
                 try:

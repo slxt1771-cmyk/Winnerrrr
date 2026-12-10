@@ -7,7 +7,6 @@ worst-case taker assumption. Fees on buys are taken in the coin, as on Alpaca.
 """
 from __future__ import annotations
 
-import itertools
 from datetime import datetime, timezone
 from typing import Callable
 
@@ -32,7 +31,20 @@ class SimBroker(Broker):
         self.cancel_lag = cancel_lag
         self.fill_during_cancel = fill_during_cancel
         self.orders: dict[str, dict] = {}
-        self._ids = itertools.count(1)
+        self._next_id = 1
+
+    def snapshot(self) -> dict:
+        """JSON-safe state for restarts: account, the next order id, and every order that is not
+        final yet (crash recovery may still query those; final ones are never asked about again)."""
+        live = {k: v for k, v in self.orders.items()
+                if not OrderStatus(k, v["status"], v["filled_qty"], v["filled_avg_price"]).is_terminal}
+        return {"cash": self.cash, "positions": dict(self.positions), "orders": live,
+                "next_id": self._next_id}
+
+    def restore(self, saved: dict) -> None:
+        self.cash, self.positions = saved["cash"], dict(saved["positions"])
+        self.orders = dict(saved.get("orders", {}))
+        self._next_id = int(saved.get("next_id", 1))
 
     def get_account(self) -> Account:
         eq = self.cash + sum(q * self.quote_fn(s).mid for s, q in self.positions.items())
@@ -62,10 +74,11 @@ class SimBroker(Broker):
     def _new(self, symbol, side, qty, kind, price, client_id) -> str:
         if self.reject_all:
             raise OrderRejected("sim: rejected")
-        oid = f"sim-{next(self._ids)}"
+        oid = f"sim-{self._next_id}"
+        self._next_id += 1
         self.orders[oid] = dict(symbol=symbol, side=side, qty=qty, kind=kind, price=price, client_id=client_id,
                                 status="new", filled_qty=0.0, filled_avg_price=None,
-                                created=datetime.now(timezone.utc))
+                                created=datetime.now(timezone.utc).isoformat())
         return oid
 
     def submit_limit(self, symbol, side, qty, price, client_id) -> str:

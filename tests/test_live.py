@@ -378,3 +378,23 @@ def test_live_equity_matches_backtest_engine(tmp_path, two_assets):
     eng = res.equity.to_numpy()
     assert len(eng) == len(live) == days
     assert np.max(np.abs(live / eng - 1)) < 1e-3   # measured: ~2e-4
+
+
+def test_sim_snapshot_restore_keeps_open_orders_and_ids(tmp_path):
+    """Shadow (sim) books must survive a restart mid-order: recovery can still find the open
+    order, and new order ids never collide with old ones."""
+    import json
+
+    from bot.execution.executor import recover_unresolved_orders
+    _, b, store, ex = _exec_setup(tmp_path, cancel_lag=10_000)
+    res = ex.rebalance("BTC/USD", 0.01, 50000.0, "c1", {"BTC/USD": 0.5})
+    assert res.status == "blocked" and len(store.unresolved_orders()) == 1
+    snap = json.loads(json.dumps(b.snapshot()))           # must round-trip through the store's JSON
+    clock2 = Clock(datetime(2026, 1, 1, 1, tzinfo=UTC))
+    b2 = SimBroker(0, quote_fn_factory({"BTC/USD": 50000.0}, clock2), cancel_lag=1)
+    b2.restore(snap)
+    assert b2.cash == b.cash and list(b2.orders) == ["sim-1"]
+    b2.orders["sim-1"]["lag"] = 1
+    recover_unresolved_orders(b2, store)                  # no KeyError; order settles as canceled
+    assert store.unresolved_orders() == []
+    assert b2.submit_market("BTC/USD", "buy", 0.001, "x") == "sim-2"
