@@ -1,5 +1,9 @@
 # Deploying on an always-on machine (homelab / VPS)
 
+**Fast path:** `sudo bash deploy/install.sh <git-clone-url>` does steps 1–3 and 5 below, installs the units, and starts only the spread logger and backups (no keys needed, so the 7-day Phase 1 clock starts at once). Re-running it is safe; it never overwrites `.env` and never starts the trading runner. Then continue from step 4.
+
+Manual steps:
+
 1. `sudo useradd -m trendbot && sudo mkdir -p /opt/Winnerrrr && sudo chown trendbot /opt/Winnerrrr`
 2. As trendbot: `git clone <repo> /opt/Winnerrrr && cd /opt/Winnerrrr && git checkout claude/new-session-vlqxkb`
 3. `python3 -m venv .venv && .venv/bin/pip install -c constraints.txt -e '.[dev,live]'` (installs the exact versions the validation ran on)
