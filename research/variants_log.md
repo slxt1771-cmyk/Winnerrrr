@@ -10,4 +10,6 @@ Every rule set backtested, including discarded ones. The count of entries marked
 | 4 | 2026-12-10 | C1 time-series momentum ensemble (research/prereg/candidates_batch1.md) | not eligible (B4: WF 2× 0.93 vs v1.0 0.95) | [counts] |
 | 5 | 2026-12-10 | C2 price-above-SMA ensemble (research/prereg/candidates_batch1.md) | not eligible (B4: WF 2× 0.80) | [counts] |
 | 6 | 2026-12-10 | C3 vol-targeted always-long benchmark (research/prereg/candidates_batch1.md) | benchmark reported | [counts] |
+| 7 | 2026-12-10 | D1 v1.0 + BTC regime filter on ETH (research/prereg/candidates_batch2.md) | registered | [counts] |
+| 8 | 2026-12-10 | D2 v1.0 with weekly (Sunday) decisions (research/prereg/candidates_batch2.md) | registered | [counts] |
 | — | 2026-12-09 | Robustness grid: lookbacks ×0.8/×1.2, vol target 15/20/30/35% | diagnostic | no (see prereg §9) |
