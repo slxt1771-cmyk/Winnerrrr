@@ -411,3 +411,16 @@ def test_rejection_window_survives_restart(tmp_path):
     clock.sleep(3600)
     r2 = RiskManager(tmp_path / "c.HALT", clock=clock)                                # separate book
     assert not r2.record_rejection("x")
+
+
+def test_report_failure_criteria_section():
+    from reports.make_report import failure_criteria, stop_dd_level
+    ts = pd.date_range("2026-01-01", periods=200, freq="1D", tz="UTC")
+    eq = pd.DataFrame({"ts": ts, "equity": [1000.0] * 100 + [900.0] * 100})
+    fills = pd.DataFrame({"side": ["buy", "sell"], "intended_price": [100.0, 110.0], "fill_price": [100.1, 109.9],
+                          "fee_est": [0.0025, 0.25], "fee_asset": ["BTC", "USD"], "notional": [100.1, 109.9]})
+    txt = "\n".join(failure_criteria(eq, fills))
+    assert "199 days elapsed" in txt and "-10.0%" in txt and "273-day window" in txt
+    # cost/side: buy 0.25% fee + 0.10% slip, sell ~0.2275% fee + ~0.09% slip -> round trip ~0.67%
+    assert "Avg cost per round trip (fees + spread/slippage vs bar close): 0.67%" in txt
+    assert stop_dd_level(10)[0] == 30 and stop_dd_level(5000)[0] == 730

@@ -15,6 +15,48 @@ import pandas as pd
 
 from bot.risk.manager import MAX_DAILY_LOSS, MAX_DRAWDOWN
 
+DD_WINDOWS = Path(__file__).resolve().parents[1] / "research/output/dd_windows.json"
+BASE_ROUND_TRIP = 0.0080   # PREREGISTRATION §5: 0.40% per side, taker on every fill
+
+
+def stop_dd_level(elapsed_days: float, path: Path = DD_WINDOWS) -> tuple[int, float] | None:
+    """§4.8 criterion 2: live max DD may not exceed 1.5x the backtest's worst DD over a window
+    of equal length. Uses the smallest tabulated window >= elapsed time (largest if beyond)."""
+    try:
+        table = {int(k): v["stop_if_live_dd_beyond"] for k, v in json.loads(path.read_text())["by_window_days"].items()}
+    except (OSError, KeyError, ValueError):
+        return None
+    w = min((d for d in table if d >= elapsed_days), default=max(table))
+    return w, table[w]
+
+
+def failure_criteria(eq: pd.DataFrame, fills: pd.DataFrame) -> list[str]:
+    """Live numbers next to the pre-registered stop criteria. Formal evaluation happens only at
+    6 months AND 20 closed sub-model trades (whichever is later); before that this is monitoring."""
+    e = eq.set_index("ts")["equity"]
+    elapsed = (e.index[-1] - e.index[0]).total_seconds() / 86400
+    out = [f"## Pre-registered stop criteria (§4.8), monitoring only: {elapsed:.0f} days elapsed",
+           "Formal evaluation at ≥ 6 months and ≥ 20 closed sub-model trades, whichever is later."]
+    daily = e.resample("1D").last().dropna()
+    r = daily.pct_change().dropna()
+    sh = float(r.mean() / r.std() * math.sqrt(365)) if len(r) > 2 and r.std() > 0 else float("nan")
+    out.append(f"1. Net Sharpe since inception: {sh:.2f} (stop if < 0 at evaluation)")
+    mdd = float((e / e.cummax() - 1).min())
+    lvl = stop_dd_level(elapsed)
+    out.append(f"2. Max drawdown since inception: {mdd:.1%}"
+               + (f" (stop level for a {lvl[0]}-day window: {lvl[1]:.1%})" if lvl else " (dd_windows.json missing)"))
+    if fills.empty:
+        out.append("3. Cost per round trip: no fills yet")
+    else:
+        px_fee = fills.apply(lambda x: x.fee_est * (x.fill_price if x.fee_asset != "USD" else 1), axis=1)
+        fee_bps = px_fee / fills.notional
+        ip = fills.intended_price.fillna(fills.fill_price)
+        slip = (fills.fill_price / ip - 1) * fills.side.map({"buy": 1, "sell": -1})
+        per_side = float((fee_bps + slip).mean())
+        out.append(f"3. Avg cost per round trip (fees + spread/slippage vs bar close): {2 * per_side:.2%} "
+                   f"(assumed {BASE_ROUND_TRIP:.2%}; stop if > {2 * BASE_ROUND_TRIP:.2%})")
+    return out + [""]
+
 
 def build(db: Path, days: int = 7, now: datetime | None = None) -> str:
     now = now or datetime.now(timezone.utc)
@@ -57,6 +99,7 @@ def build(db: Path, days: int = 7, now: datetime | None = None) -> str:
                   f"avg fill vs bar close (intended): {slip.mean():+.1f} bps",
                   "", fw[["ts", "symbol", "side", "qty", "fill_price", "liquidity", "fee_est", "fee_asset"]]
                   .to_markdown(index=False), ""]
+    lines += failure_criteria(eq, fills)
     ew = events[(events.ts >= since) & events.level.isin(["warning", "error", "critical"])]
     lines += ["## Warnings / errors (window)", "None." if ew.empty else ew.to_markdown(index=False), ""]
     halt = db.with_suffix(".HALT")
