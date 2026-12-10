@@ -1,0 +1,14 @@
+[Unit]
+Description=Crypto trend bot spread/depth logger
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=trendbot
+WorkingDirectory=/opt/Winnerrrr
+ExecStart=/opt/Winnerrrr/.venv/bin/python -m bot.data.spread_logger
+Restart=always
+RestartSec=30
+
+[Install]
+WantedBy=multi-user.target

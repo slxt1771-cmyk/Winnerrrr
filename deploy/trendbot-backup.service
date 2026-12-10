@@ -1,0 +1,8 @@
+[Unit]
+Description=Daily backup of trend bot SQLite state (the trade log is the track record)
+
+[Service]
+Type=oneshot
+User=trendbot
+WorkingDirectory=/opt/Winnerrrr
+ExecStart=/opt/Winnerrrr/deploy/backup.sh

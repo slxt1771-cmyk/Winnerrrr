@@ -1,0 +1,19 @@
+# systemd unit for the paper-trading runner. Install:
+#   sudo cp deploy/*.service deploy/*.timer /etc/systemd/system/ && sudo systemctl daemon-reload
+#   sudo systemctl enable --now trendbot-spreads trendbot-runner trendbot-backup.timer
+# Edit User= and WorkingDirectory= to match your machine.
+[Unit]
+Description=Crypto trend bot runner (paper)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=trendbot
+WorkingDirectory=/opt/Winnerrrr
+EnvironmentFile=/opt/Winnerrrr/.env
+ExecStart=/opt/Winnerrrr/.venv/bin/python -m bot.runner
+Restart=always
+RestartSec=30
+
+[Install]
+WantedBy=multi-user.target

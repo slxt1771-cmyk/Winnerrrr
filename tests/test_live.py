@@ -240,3 +240,10 @@ def test_missing_bar_halts_after_retries(tmp_path, two_assets):
     stale = {a: {k: v.iloc[:-1] for k, v in d.items()} for a, d in stale.items()}
     status = run_cycle(bk, clock(), lambda assets: stale, sleep=clock.sleep)
     assert status.startswith("halted") and bk.risk.halted
+
+
+def test_weekly_report_builds(tmp_path, two_assets):
+    from reports.make_report import build
+    bk, broker, clock, _, _ = _run_days(tmp_path, two_assets, 40)
+    text = build(tmp_path / "t.sqlite", days=400, now=clock())
+    assert "Equity" in text and "Fills:" in text and "Not halted." in text
