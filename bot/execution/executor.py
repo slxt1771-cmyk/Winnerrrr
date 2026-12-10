@@ -154,9 +154,10 @@ class Executor:
             st = self._settle(oid)
             if not st.is_terminal:
                 return self._unsettled(res, symbol, cycle, cid, st)
-            self.store.update_order(cid, status=st.status)
-            self._record(res, symbol, side, st, cycle, intended_price, price, "maker", q.spread_bps,
-                         requotes, cid, st.filled_qty)
+            with self.store.transaction():   # fill + final status: both or neither
+                self.store.update_order(cid, status=st.status)
+                self._record(res, symbol, side, st, cycle, intended_price, price, "maker", q.spread_bps,
+                             requotes, cid, st.filled_qty)
             remaining = round_down(intended - res.filled_qty, rules.min_trade_increment)
 
         if left(remaining):  # passive window over: take liquidity
@@ -181,15 +182,17 @@ class Executor:
             st = self._settle(oid)
             if not st.is_terminal:
                 return self._unsettled(res, symbol, cycle, cid, st)
-            self.store.update_order(cid, status=st.status)
-            self._record(res, symbol, side, st, cycle, intended_price, None, "taker", q.spread_bps,
-                         requotes, cid, st.filled_qty)
+            with self.store.transaction():   # fill + final status: both or neither
+                self.store.update_order(cid, status=st.status)
+                self._record(res, symbol, side, st, cycle, intended_price, None, "taker", q.spread_bps,
+                             requotes, cid, st.filled_qty)
             remaining = round_down(intended - res.filled_qty, rules.min_trade_increment)
         res.status = "partial" if left(remaining) else "done"
         return res
 
 
-def recover_unresolved_orders(broker: Broker, store: Store) -> dict[str, float]:
+def recover_unresolved_orders(broker: Broker, store: Store,
+                              sleep: Callable[[float], None] = time.sleep) -> dict[str, float]:
     """After a crash: settle every order written as 'intent'/'submitted'. Open orders are
     canceled; any filled quantity is logged. Returns {symbol: net coin change} for the ledger."""
     changes: dict[str, float] = {}
@@ -200,6 +203,10 @@ def recover_unresolved_orders(broker: Broker, store: Store) -> dict[str, float]:
             continue
         if st.is_open:
             broker.cancel(st.order_id)
+        for _ in range(SETTLE_POLLS):   # cancels are asynchronous: give them ~30 s to settle
+            if st.is_terminal:
+                break
+            sleep(1)
             st = broker.get_order(st.order_id)
         if not st.is_terminal:
             # Still able to fill (e.g. pending_cancel): booking it now could count a fill twice

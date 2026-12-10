@@ -132,16 +132,11 @@ def run_cycle(book: Book, now: datetime, data_fn: Callable[[list[str]], dict],
         return "up-to-date"
     cycle = f"{book.name}-{exp.strftime('%Y%m%dT%H%M')}"
 
-    # 1. crash recovery. Atomic: recovered fills, their order statuses and the ledger commit
-    #    together, so a crash or a later failure in this cycle can neither lose a recovered fill
-    #    from the ledger (false mismatch halt) nor log it twice in the trade log.
-    ledger = st.get("ledger")
+    # 1. crash recovery. Atomic: a recovered fill and its order status commit together, so a
+    #    crash can never log a fill twice or lose it. Expected positions are derived from the
+    #    trade log (Store.expected_positions), so nothing else needs updating.
     with st.transaction():
-        changes = recover_unresolved_orders(book.broker, st)
-        if ledger is not None and changes:
-            for s, dq in changes.items():
-                ledger[s] = ledger.get(s, 0.0) + dq
-            st.set("ledger", ledger)
+        recover_unresolved_orders(book.broker, st, sleep=sleep)   # recovered fills land in the trade log
 
     # 2. bars
     bars = None
@@ -158,7 +153,9 @@ def run_cycle(book: Book, now: datetime, data_fn: Callable[[list[str]], dict],
 
     # 3. reconcile
     positions = book.broker.get_positions()
+    ledger = st.expected_positions()
     if ledger is None:                      # first ever run: adopt the broker's view
+        st.set_ledger(positions)
         ledger = dict(positions)
         st.event("info", f"{cycle}: ledger initialized from broker {positions}")
     rules = {a: book.broker.get_asset_rules(a) for a in book.assets}
@@ -201,7 +198,6 @@ def run_cycle(book: Book, now: datetime, data_fn: Callable[[list[str]], dict],
         post[a] = tgt
         intended_price = float(bars[a]["daily" if book.variant == "daily" else "4h"]["close"].loc[exp])
         res = book.executor.rebalance(a, delta_qty, intended_price, cycle, post, held_qty=held)
-        ledger[a] = ledger.get(a, 0.0) + res.net_coin_change
         pending[a] = res.status in ("partial", "blocked", "rejected")
         if res.filled_qty > 0:
             trades.append(f"{res.side} {res.filled_qty:.8f} {a} (~${res.notional:,.2f}) -> target {tgt:.1%}")
@@ -214,15 +210,16 @@ def run_cycle(book: Book, now: datetime, data_fn: Callable[[list[str]], dict],
     #    synced now: the broker may already hold part of that fill, and recovery will book the
     #    whole fill next cycle; syncing now would count it twice.
     positions = book.broker.get_positions()
+    expected = st.expected_positions()
     inflight = {o["symbol"] for o in st.unresolved_orders()}
-    settled = [a for a in set(ledger) | set(positions) if a not in inflight]
-    risk.check_reconciliation({a: ledger.get(a, 0.0) for a in settled}, {a: positions.get(a, 0.0) for a in settled},
+    settled = [a for a in set(expected) | set(positions) if a not in inflight]
+    risk.check_reconciliation({a: expected.get(a, 0.0) for a in settled}, {a: positions.get(a, 0.0) for a in settled},
                               {a: 2 * r.min_trade_increment for a, r in rules.items()})
     new_ledger = {a: q for a, q in positions.items() if a not in inflight}
-    new_ledger.update({a: ledger.get(a, 0.0) for a in inflight})
+    new_ledger.update({a: expected.get(a, 0.0) for a in inflight})
     if inflight:
         st.event("warning", f"{cycle}: order(s) in flight for {sorted(inflight)}; reconciliation deferred to recovery")
-    st.set("ledger", new_ledger)
+    st.set_ledger(new_ledger)
     acct = book.broker.get_account()
     st.record_equity(acct.equity, acct.cash, positions)
     try:  # actual fees charged (for failure criterion #3); never let this break a cycle

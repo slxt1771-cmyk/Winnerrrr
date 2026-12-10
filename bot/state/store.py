@@ -1,7 +1,8 @@
 """Persistent state in SQLite (CLAUDE.md §6). One DB per book (e.g. state/daily.sqlite).
 
 Tables
-  kv      : small JSON values (sub-model states, last processed bar, peak/start-of-day equity, ledger)
+  kv      : small JSON values (sub-model states, last processed bar, peak/start-of-day equity,
+            ledger baseline = broker positions at the last sync + the last fill id included)
   orders  : every order intent, written BEFORE submission so a crash mid-cycle is recoverable
   fills   : append-only trade log (this is the track record)
   equity  : equity curve snapshots
@@ -95,6 +96,34 @@ class Store:
         sets = ", ".join(f"{k}=?" for k in fields)
         self.con.execute(f"UPDATE orders SET {sets} WHERE client_id=?", (*fields.values(), client_id))
         self._commit()
+
+    # -- expected positions = last synced broker positions + every fill logged since.
+    #    Derived from the trade log, so it cannot drift from it: a cycle that dies anywhere after
+    #    a fill was recorded still "knows" about that fill on the next attempt.
+    @staticmethod
+    def fill_net_coin(side: str, qty: float, fee_est: float | None, fee_asset: str | None) -> float:
+        if side == "sell":
+            return -qty
+        return qty - (fee_est or 0.0) if fee_asset not in (None, "USD") else qty   # buy: fee in coin
+
+    def expected_positions(self) -> dict | None:
+        base = self.get("ledger")
+        if base is None:
+            return None
+        out = dict(base)
+        rows = self.con.execute("SELECT symbol, side, qty, fee_est, fee_asset FROM fills WHERE id > ?",
+                                (self.get("ledger_fill_id", 0),))
+        for r in rows:
+            out[r["symbol"]] = out.get(r["symbol"], 0.0) + self.fill_net_coin(r["side"], r["qty"], r["fee_est"],
+                                                                                r["fee_asset"])
+        return out
+
+    def set_ledger(self, positions: dict) -> None:
+        """New baseline: these positions, covering every fill logged so far."""
+        last = self.con.execute("SELECT COALESCE(MAX(id), 0) FROM fills").fetchone()[0]
+        with self.transaction():
+            self.set("ledger", dict(positions))
+            self.set("ledger_fill_id", last)
 
     def order_count(self) -> int:
         return self.con.execute("SELECT COUNT(*) FROM orders").fetchone()[0]

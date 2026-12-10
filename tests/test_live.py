@@ -348,11 +348,11 @@ def test_unconfirmed_cancel_stops_and_recovery_books_once(tmp_path):
     assert res.status == "blocked" and res.filled_qty == 0 and len(b.orders) == 1  # no market fallback
     assert len(store.unresolved_orders()) == 1
     with pytest.raises(RuntimeError):            # still pending: recovery refuses to guess
-        recover_unresolved_orders(b, store)
+        recover_unresolved_orders(b, store, sleep=lambda s: None)
     b.orders["sim-1"]["lag"] = 1                 # now the pending cancel resolves (as a fill)
-    changes = recover_unresolved_orders(b, store)
+    changes = recover_unresolved_orders(b, store, sleep=lambda s: None)
     assert abs(changes["BTC/USD"] - 0.01 * (1 - b.maker_fee)) < 1e-12
-    assert store.unresolved_orders() == [] and recover_unresolved_orders(b, store) == {}
+    assert store.unresolved_orders() == [] and recover_unresolved_orders(b, store, sleep=lambda s: None) == {}
 
 
 @pytest.fixture(scope="module")
@@ -404,7 +404,7 @@ def test_sim_snapshot_restore_keeps_open_orders_and_ids(tmp_path):
     b2.restore(snap)
     assert b2.cash == b.cash and list(b2.orders) == ["sim-1"]
     b2.orders["sim-1"]["lag"] = 1
-    recover_unresolved_orders(b2, store)                  # no KeyError; order settles as canceled
+    recover_unresolved_orders(b2, store, sleep=lambda s: None)                  # no KeyError; order settles as canceled
     assert store.unresolved_orders() == []
     assert b2.submit_market("BTC/USD", "buy", 0.001, "x") == "sim-2"
 
@@ -652,7 +652,7 @@ def test_recovery_is_atomic_on_failure(tmp_path):
     st.record_order_intent("cid1", "BTC/USD", "buy", "market", 0.001, None, "c0")
     st.update_order("cid1", broker_id=b.submit_market("BTC/USD", "buy", 0.001, "cid1"), status="submitted")
     with pytest.raises(RuntimeError), st.transaction():
-        recover_unresolved_orders(b, st)
+        recover_unresolved_orders(b, st, sleep=lambda s: None)
         raise RuntimeError("crash before the ledger was saved")
     assert st.fills() == [] and len(st.unresolved_orders()) == 1
     st2 = Store(tmp_path / "s.sqlite")                       # a fresh process sees the same
