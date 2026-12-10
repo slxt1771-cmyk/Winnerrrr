@@ -16,6 +16,7 @@ from __future__ import annotations
 import gzip
 import hashlib
 import json
+import os
 import time
 from pathlib import Path
 
@@ -108,9 +109,13 @@ def cache_path(data_dir: Path, source: str, symbol: str) -> Path:
 
 def save_hourly(df: pd.DataFrame, path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
+    # Write to a temp file and rename over the old one (atomic on POSIX), so a crash or power
+    # cut mid-write leaves the previous complete cache instead of a truncated one.
+    tmp = path.with_name(path.name + ".tmp")
     # mtime=0 so the gzip bytes (and hash) depend only on the content.
-    with gzip.GzipFile(path, "wb", mtime=0) as fh:
+    with gzip.GzipFile(tmp, "wb", mtime=0) as fh:
         fh.write(df.to_csv(index_label="ts").encode())
+    os.replace(tmp, path)
 
 
 def load_hourly(path: Path) -> pd.DataFrame:
@@ -144,6 +149,8 @@ def update_cache(data_dir: Path, source: str, symbol: str, now: pd.Timestamp | N
     df = pd.concat(parts)[COLS].astype(float)   # an empty fetch must not turn prices into object dtype
     df = df[~df.index.duplicated(keep="last")].sort_index()
     df = df[df.index < now]  # only fully closed hours
+    if old is not None and len(df) == len(old) and df.index[-1] == old.index[-1]:
+        return df          # nothing new (e.g. a bar retry): skip the ~1 s full-file rewrite
     save_hourly(df, path)
     return df
 

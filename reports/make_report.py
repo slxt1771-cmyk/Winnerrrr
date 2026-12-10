@@ -39,7 +39,7 @@ def twr_index(eq: pd.DataFrame, flows: pd.DataFrame | None = None) -> pd.Series:
     if flows is None or flows.empty or len(e) < 2:
         return e
     f = pd.Series(0.0, index=e.index)
-    for ts, amt in zip(pd.to_datetime(flows["ts"], utc=True), flows["amount"], strict=True):
+    for ts, amt in zip(pd.to_datetime(flows["ts"], utc=True, format="ISO8601"), flows["amount"], strict=True):
         later = e.index[e.index >= ts]
         if len(later) and later[0] != e.index[0]:   # flows before the first snapshot are in E_0
             f[later[0]] += amt

@@ -58,3 +58,40 @@ def test_update_cache_with_empty_fetch_keeps_float(tmp_path, monkeypatch, hourly
                         lambda *a, **k: pd.DataFrame(columns=h.COLS, index=pd.DatetimeIndex([], tz="UTC", name="ts")))
     df = h.update_cache(tmp_path, "coinbase", "BTC/USD", now=hourly.index[-1] + pd.Timedelta(hours=1))
     assert all(df[c].dtype == float for c in h.COLS)
+
+
+def test_update_cache_skips_rewrite_when_nothing_new(tmp_path, monkeypatch, hourly):
+    from bot.data import historical as h
+    h.save_hourly(hourly, h.cache_path(tmp_path, "coinbase", "BTC/USD"))
+    empty = pd.DataFrame(columns=h.COLS, index=pd.DatetimeIndex([], tz="UTC", name="ts"))
+    monkeypatch.setattr(h, "fetch_coinbase_hourly", lambda *a, **k: empty)
+    writes = []
+    monkeypatch.setattr(h, "save_hourly", lambda df, p: writes.append(len(df)))
+    df = h.update_cache(tmp_path, "coinbase", "BTC/USD", now=hourly.index[-1] + pd.Timedelta(hours=1))
+    assert writes == [] and len(df) == len(hourly)
+    nxt = hourly.iloc[[-1]].copy()
+    nxt.index = nxt.index + pd.Timedelta(hours=1)
+    monkeypatch.setattr(h, "fetch_coinbase_hourly", lambda *a, **k: nxt)
+    h.update_cache(tmp_path, "coinbase", "BTC/USD", now=nxt.index[-1] + pd.Timedelta(hours=1))
+    assert writes == [len(hourly) + 1]
+
+
+def test_save_hourly_crash_mid_write_keeps_old_cache(tmp_path, monkeypatch, hourly):
+    import gzip
+
+    import pytest
+
+    from bot.data import historical as h
+    path = h.cache_path(tmp_path, "coinbase", "BTC/USD")
+    h.save_hourly(hourly, path)
+    real = gzip.GzipFile
+
+    class Dying(real):
+        def write(self, data):
+            super().write(data[: len(data) // 2])
+            raise OSError("power cut")
+    monkeypatch.setattr(h.gzip, "GzipFile", Dying)
+    with pytest.raises(OSError):
+        h.save_hourly(hourly.iloc[:10], path)
+    monkeypatch.setattr(h.gzip, "GzipFile", real)
+    assert len(h.load_hourly(path)) == len(hourly)
