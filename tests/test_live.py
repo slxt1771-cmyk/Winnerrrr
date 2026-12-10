@@ -352,3 +352,29 @@ def test_unconfirmed_cancel_stops_and_recovery_books_once(tmp_path):
     changes = recover_unresolved_orders(b, store)
     assert abs(changes["BTC/USD"] - 0.01 * (1 - b.maker_fee)) < 1e-12
     assert store.unresolved_orders() == [] and recover_unresolved_orders(b, store) == {}
+
+
+def test_live_equity_matches_backtest_engine(tmp_path, two_assets):
+    """5b. P&L parity, not just target parity: the live pipeline (executor, taker fills at the
+    quote, Alpaca-style fee in coin on buys / USD on sells, ledger) must track the research
+    engine's equity path when the engine is charged taker fee + half-spread per side."""
+    import numpy as np
+
+    from research import engine
+    days = 200
+    bk, broker, clock, _, _ = _run_days(tmp_path, two_assets, days)
+    live = np.array([r["equity"] for r in bk.store.con.execute("SELECT equity FROM equity ORDER BY ts")])
+    assert len(bk.store.fills()) > 20 and not bk.risk.halted
+    bars = bars_from(two_assets, upto=pd.Timestamp(clock()).floor("h"))
+    alloc = {"BTC/USD": 0.5, "ETH/USD": 0.5}
+    sig = {a: compute_asset_signals(bars[a]["daily"]["close"], bars[a]["daily"]["close"], StrategyParams())["targets"]
+           for a in alloc}
+    closes = pd.concat({a: bars[a]["daily"]["close"] for a in alloc}, axis=1)
+    start = (two_assets["BTC/USD"].index[0] + pd.Timedelta(days=500)).floor("D")
+    cps = broker.taker_fee + 0.0001  # sim quotes are mid ± 1 bp
+    res = engine.simulate(closes, pd.DataFrame({a: s["target"] for a, s in sig.items()}),
+                          pd.DataFrame({a: s["changed"] for a, s in sig.items()}), alloc, cps, BAR_LEN["daily"],
+                          start=start)
+    eng = res.equity.to_numpy()
+    assert len(eng) == len(live) == days
+    assert np.max(np.abs(live / eng - 1)) < 1e-3   # measured: ~2e-4
