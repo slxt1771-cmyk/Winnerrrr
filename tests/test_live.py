@@ -354,7 +354,15 @@ def test_unconfirmed_cancel_stops_and_recovery_books_once(tmp_path):
     assert store.unresolved_orders() == [] and recover_unresolved_orders(b, store) == {}
 
 
-def test_live_equity_matches_backtest_engine(tmp_path, two_assets):
+@pytest.fixture(scope="module")
+def run200(tmp_path_factory):
+    """One 200-day simulated runner session shared by the read-only tests below (~7 s each)."""
+    two = {"BTC/USD": make_hourly(900, seed=3), "ETH/USD": make_hourly(900, seed=4) * 0.05}
+    bk, broker, clock, _, _ = _run_days(tmp_path_factory.mktemp("run200"), two, 200)
+    return two, bk, broker, clock
+
+
+def test_live_equity_matches_backtest_engine(run200):
     """5b. P&L parity, not just target parity: the live pipeline (executor, taker fills at the
     quote, Alpaca-style fee in coin on buys / USD on sells, ledger) must track the research
     engine's equity path when the engine is charged taker fee + half-spread per side."""
@@ -362,7 +370,7 @@ def test_live_equity_matches_backtest_engine(tmp_path, two_assets):
 
     from research import engine
     days = 200
-    bk, broker, clock, _, _ = _run_days(tmp_path, two_assets, days)
+    two_assets, bk, broker, clock = run200
     live = np.array([r["equity"] for r in bk.store.con.execute("SELECT equity FROM equity ORDER BY ts")])
     assert len(bk.store.fills()) > 20 and not bk.risk.halted
     bars = bars_from(two_assets, upto=pd.Timestamp(clock()).floor("h"))
@@ -426,9 +434,9 @@ def test_report_failure_criteria_section():
     assert stop_dd_level(10)[0] == 30 and stop_dd_level(5000)[0] == 730
 
 
-def test_tax_export_matches_every_sell_on_runner_fills(tmp_path, two_assets):
+def test_tax_export_matches_every_sell_on_runner_fills(run200):
     from reports.tax_export import realized_lots
-    bk, *_ = _run_days(tmp_path, two_assets, 200)
+    bk = run200[1]
     rows = realized_lots(bk.store.fills())
     assert rows and all(r["date_acquired"] != "UNMATCHED" for r in rows)
 
