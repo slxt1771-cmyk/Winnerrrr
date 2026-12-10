@@ -209,3 +209,21 @@ Pre-registered in `research/prereg/candidates_batch3.md` before any code existed
 | v1.0 | — | — | 0.95 | 23% | −16% | 0.997 (N=9) | 1 |
 
 B1–B3 pass; **B4 fails** (−0.02 vs the required +0.20). The prediction stated in advance held: high correlation and no gain. Blending in other trend definitions adds turnover (169 sub-model trades/yr) without improving risk-adjusted return. **v1.0 unchanged.** That makes six pre-registered alternatives tested (C1, C2, D1, D2, E1, plus the sleeve), and none beats v1.0 by a meaningful margin. The variations that look sensible have now been checked; further candidates would mostly add N.
+
+---
+
+## Addendum: what "normal" looks like live (2026-12-10)
+
+Descriptive, from the v1.0 daily BTC/ETH book, 1× cost, 2017-05 → 2024-12 (`research/expectations.py`, `research/output/expectations.json`). Use it to judge live behaviour **before** reacting to it.
+
+| Behaviour | Backtest |
+|---|---|
+| Time fully flat (no position at all) | 23% of days; flat spells median 25 days, longest 60 |
+| Time below a previous equity peak | median spell 2 days, 90th percentile 56 days, **longest 937 days** (May 2021 → Dec 2023, at most −16%) |
+| Sub-model trades per year | ~40 (both assets, 7 lookbacks each) |
+| Win rate | 54%; average win +127% price move vs average loss −9% (unweighted sub-model trades) |
+| Losing streaks (sub-model trades in a row) | 90th percentile 6.5, **longest 14** |
+| Months | 48% negative; worst −5.3%, best +18.5%; longest run of negative months 5 |
+| Time to the 20 closed trades the evaluation needs | ~6 months at the average rate, so the "6 months or 20 trades, whichever is later" rule usually lands around month 6 |
+
+None of these is a stop signal by itself. The stop criteria are only the three in PREREGISTRATION §4.8, which the weekly report tracks. A run of 10 losing trades, two quiet months, or a year without a new equity high are all inside what the backtest already produced.

@@ -1,0 +1,32 @@
+{
+  "source": "v1.0 daily BTC/ETH, 1x cost, evaluation start -> 2024-12-31 (pre-holdout)",
+  "years": 7.64,
+  "time_fully_flat": 0.23396632031529918,
+  "flat_spells_days": {
+    "count": 23,
+    "median": 25.0,
+    "p90": 50.6,
+    "longest": 60
+  },
+  "underwater_spells_days": {
+    "median": 2.0,
+    "p90": 56.300000000000026,
+    "longest": 937
+  },
+  "submodel_trades": {
+    "per_year": 40.19059139784946,
+    "win_rate": 0.5439739413680782,
+    "avg_win": 1.2717437358441162,
+    "avg_loss": -0.08758823861577521,
+    "longest_losing_streak": 14,
+    "p90_losing_streak": 6.5
+  },
+  "months": {
+    "share_negative": 0.4782608695652174,
+    "share_exactly_flat": 0.03260869565217391,
+    "worst": -0.0526831724151694,
+    "best": 0.18542648856760446,
+    "longest_negative_streak": 5
+  },
+  "days_to_first_20_closed_trades_median": 181.75895765472313
+}
