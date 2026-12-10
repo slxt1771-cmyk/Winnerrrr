@@ -110,6 +110,9 @@ def take_snapshot(con: sqlite3.Connection) -> int:
     return n
 
 
+FAIL_ALERT_AFTER = 15  # consecutive failed minutes before the phone hears about it
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--once", action="store_true")
@@ -118,12 +121,21 @@ def main() -> None:
     args = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     con = _connect(Path(args.db))
+    from bot.monitor.alerts import Alerter
+    alert = Alerter("spreads", heartbeat_file=Path(args.db).with_name("heartbeat_spreads"))
+    failing = 0
     while True:
         try:
             n = take_snapshot(con)
             log.info("logged %d books", n)
+            if failing >= FAIL_ALERT_AFTER:
+                alert("info", f"spread logger recovered after {failing} failed minutes")
+            failing = 0
         except Exception as e:  # never die: log and retry next minute
+            failing += 1
             log.error("snapshot failed: %s", e)
+            if failing == FAIL_ALERT_AFTER:  # once per outage, not every minute
+                alert("warning", f"spread logger failing for {failing} minutes: {e!r}")
         if args.once:
             break
         time.sleep(args.interval - (time.time() % args.interval))  # align to the minute
