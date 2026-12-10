@@ -43,4 +43,4 @@ def keyless_quote(symbol: str):
     r.raise_for_status()
     q = r.json()["quotes"][symbol]
     import pandas as pd
-    return Quote(bid=float(q["bp"]), ask=float(q["ap"]), ts=pd.Timestamp(q["t"]).to_pydatetime())
+    return Quote(bid=float(q["bp"]), ask=float(q["ap"]), ts=pd.Timestamp(q["t"]).floor("us").to_pydatetime())  # floor: no ns warning
