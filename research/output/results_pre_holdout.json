@@ -16,9 +16,9 @@
       "50bps": 0.005
     },
     "half_spread_used": 0.001,
-    "half_spread_status": "provisional (spread logger not yet run)",
+    "half_spread_status": "provisional (no eligible spread measurement yet)",
     "n_trials_for_dsr": 9,
-    "git_commit": "f15f5c5ae0f513199dc378a4d90fc8575e3d0092"
+    "git_commit": "b6b3afd01426a1577cd8367c7785f793637c1eeb"
   },
   "variants": {
     "daily": {

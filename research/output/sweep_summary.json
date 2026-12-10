@@ -1,6 +1,6 @@
 {
   "n_configs": 756,
-  "seconds": 8.9,
+  "seconds": 8.5,
   "share_wf_sharpe_2x_gt_0": 1.0,
   "share_wf_sharpe_2x_gt_0.5": 0.9854497354497355,
   "portfolio_wf_sharpe_2x_quantiles": {
