@@ -442,3 +442,33 @@ def test_market_fallback_refuses_stale_quote(tmp_path):
     clock.sleep(600)
     res = ex.rebalance("BTC/USD", 0.01, 50000.0, "c1", {"BTC/USD": 0.5})
     assert res.status == "blocked" and not b.orders and risk.halted
+
+
+def test_status_distance_lines():
+    from bot.status import distance_lines
+    subs = {"BTC/USD": {"20": {"long": False, "stop": None, "entry_trigger": 110.0},
+                        "60": {"long": False, "stop": None, "entry_trigger": 120.0},
+                        "90": {"long": True, "stop": 95.0, "entry_trigger": None},
+                        "150": {"long": True, "stop": 90.0, "entry_trigger": None}}}
+    (line,) = distance_lines(subs, {"BTC/USD": 100.0})
+    assert "2/7 sub-models long" in line and "(20d) on a close >= 110.00 (+10.0%)" in line
+    assert "nearest stop (90d) 95.00 (-5.0%)" in line
+    assert distance_lines({"BTC/USD": {}}, {}) == []
+
+
+@pytest.mark.parametrize("variant", ["daily", "4h"])
+def test_entry_trigger_is_exact(two_assets, variant):
+    """A next close == trigger makes a new n-bar high (entry); just below it does not."""
+    from bot.runner import _entry_trigger
+    from bot.strategy.donchian import rolling_hi_lo
+    from bot.strategy.signals import BARS_PER_DAY
+    key = "daily" if variant == "daily" else "4h"
+    b = bars_from(two_assets)["BTC/USD"][key]["close"]
+    for n_days in (20, 90):
+        n = n_days * BARS_PER_DAY[variant]
+        trig = _entry_trigger(b, n)
+        nxt = b.index[-1] + BAR_LEN[variant]
+        for px, is_high in ((trig, True), (trig * (1 - 1e-6), False)):
+            ext = pd.concat([b, pd.Series([px], index=[nxt])])
+            hi, _ = rolling_hi_lo(ext, n)
+            assert (ext.iloc[-1] >= hi[-1]) == is_high

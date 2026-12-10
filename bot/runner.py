@@ -34,7 +34,7 @@ from bot.monitor.alerts import Alerter
 from bot.risk.manager import RiskManager
 from bot.state.store import Store
 from bot.strategy.rebalance import needs_trade, portfolio_weights
-from bot.strategy.signals import BAR_LEN, StrategyParams, compute_asset_signals
+from bot.strategy.signals import BAR_LEN, BARS_PER_DAY, StrategyParams, compute_asset_signals
 
 log = logging.getLogger("runner")
 SETTLE = timedelta(minutes=2)
@@ -71,13 +71,18 @@ def expected_bar(variant: str, now: datetime) -> pd.Timestamp:
     return t.floor("D" if variant == "daily" else "4h") - length
 
 
+def _entry_trigger(closes: pd.Series, n_bars: int) -> float | None:
+    """The next close that would equal the highest close of the last n_bars (incl. itself)."""
+    return float(closes.iloc[-(n_bars - 1):].max()) if len(closes) >= n_bars else None
+
+
 def compute_targets(bars: dict, assets: list[str], alloc: dict[str, float], variant: str,
                     upto: pd.Timestamp) -> dict:
     """Live signal step: asset targets, change flags and sub-model states at bar `upto`, using
     only bars <= upto. Calls exactly the functions the backtest uses."""
     key = "daily" if variant == "daily" else "4h"
     params = StrategyParams(variant=variant)
-    asset_t, changed, subs, sigma = {}, {}, {}, {}
+    asset_t, changed, subs, sigma, last_close = {}, {}, {}, {}, {}
     for a in assets:
         b = bars[a][key]["close"]
         b = b[b.index <= upto]
@@ -89,10 +94,14 @@ def compute_targets(bars: dict, assets: list[str], alloc: dict[str, float], vari
         changed[a] = t["changed"]                     # full series; caller looks at missed bars too
         sigma[a] = float(t["sigma"].iloc[-1])
         subs[a] = {str(n): {"long": bool(sm["long"].iloc[-1]),
-                            "stop": None if pd.isna(sm["stop"].iloc[-1]) else float(sm["stop"].iloc[-1])}
+                            "stop": None if pd.isna(sm["stop"].iloc[-1]) else float(sm["stop"].iloc[-1]),
+                            # informational only (bot.status): a next close >= this is a new n-high
+                            # (n is in DAYS; the 4h variant's window is n * 6 bars)
+                            "entry_trigger": _entry_trigger(b, n * BARS_PER_DAY[variant])}
                    for n, sm in sig["submodels"].items()}
+        last_close[a] = float(b.iloc[-1])
     return {"asset_targets": asset_t, "weights": portfolio_weights(asset_t, alloc),
-            "changed": changed, "submodels": subs, "sigma": sigma}
+            "changed": changed, "submodels": subs, "sigma": sigma, "close": last_close}
 
 
 # --------------------------------------------------------------------------- the cycle
@@ -144,7 +153,8 @@ def run_cycle(book: Book, now: datetime, data_fn: Callable[[list[str]], dict],
     prev_subs = st.get("submodels")
     st.set("submodels", sig["submodels"])
     st.set("signals_at", {"bar": str(exp), "asset_targets": sig["asset_targets"], "weights": sig["weights"],
-                          "sigma": sig["sigma"], "prev_submodels": prev_subs})
+                          "sigma": sig["sigma"], "close": sig["close"],
+                          "prev_submodels": prev_subs})
 
     # 6. rebalance
     pending = st.get("pending", {})
