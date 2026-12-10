@@ -20,3 +20,6 @@ Every rule set backtested, including discarded ones. The count of entries marked
 - 100% of configs have WF Sharpe > 0; 98.5% > 0.5. Portfolio-config WF Sharpe median 0.89 (5–95%: 0.74–0.99).
 - v1.0 WF Sharpe 0.946 → 82nd percentile among portfolio configs. PBO 0.33.
 - **Rule:** any config later proposed from this landscape must be pre-registered and evaluated with N ≥ 8 + 756 = 764.
+
+## #9 — E1 blend of trend definitions (pre-registered: research/prereg/candidates_batch3.md)
+- Status: registered, not yet evaluated. Counts toward N (N = 9).
