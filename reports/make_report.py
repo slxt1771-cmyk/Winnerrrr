@@ -115,6 +115,12 @@ def build(db: Path, days: int = 7, now: datetime | None = None) -> str:
                   "", fw[["ts", "symbol", "side", "qty", "fill_price", "liquidity", "fee_est", "fee_asset"]]
                   .to_markdown(index=False), ""]
     lines += failure_criteria(eq, fills)
+    try:
+        closed = con.execute("SELECT COUNT(*) FROM submodel_events WHERE event = 'exit'").fetchone()[0]
+        lines.insert(len(lines) - 1, f"- Closed sub-model trades so far: {closed} of the 20 the evaluation needs "
+                                     "(and at least 6 months must have passed)")
+    except sqlite3.OperationalError:   # DB created before the submodel_events table existed
+        pass
     ew = events[(events.ts >= since) & events.level.isin(["warning", "error", "critical"])]
     lines += ["## Warnings / errors (window)", "None." if ew.empty else ew.to_markdown(index=False), ""]
     halt = db.with_suffix(".HALT")

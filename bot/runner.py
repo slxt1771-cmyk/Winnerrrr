@@ -105,6 +105,21 @@ def compute_targets(bars: dict, assets: list[str], alloc: dict[str, float], vari
             "changed": changed, "submodels": subs, "sigma": sigma, "close": last_close}
 
 
+def submodel_transitions(prev: dict | None, new: dict, closes: dict, bar) -> list[tuple]:
+    """Rows for Store.record_submodel_events. With no previous state (first cycle), sub-models
+    that are already long are logged as 'initial_long' so a later exit pairs with something."""
+    rows = []
+    for a, subs in new.items():
+        for n, v in subs.items():
+            was = None if prev is None else prev.get(a, {}).get(n, {}).get("long")
+            if was is None:
+                if v["long"]:
+                    rows.append((str(bar), a, int(n), "initial_long", closes.get(a), v["stop"]))
+            elif v["long"] != was:
+                rows.append((str(bar), a, int(n), "entry" if v["long"] else "exit", closes.get(a), v["stop"]))
+    return rows
+
+
 # --------------------------------------------------------------------------- the cycle
 
 def run_cycle(book: Book, now: datetime, data_fn: Callable[[list[str]], dict],
@@ -152,6 +167,11 @@ def run_cycle(book: Book, now: datetime, data_fn: Callable[[list[str]], dict],
     # 5. signals
     sig = compute_targets(bars, book.assets, book.alloc, book.variant, exp)
     prev_subs = st.get("submodels")
+    st.record_submodel_events(submodel_transitions(prev_subs, sig["submodels"], sig["close"], exp))
+    if last is not None and exp - pd.Timestamp(last) > BAR_LEN[book.variant]:
+        missed = int((exp - pd.Timestamp(last)) / BAR_LEN[book.variant]) - 1
+        st.event("warning", f"{cycle}: {missed} bar(s) since {last} were not processed live; sub-model "
+                            "transitions inside that gap are not in submodel_events (recompute from bars)")
     st.set("submodels", sig["submodels"])
     st.set("signals_at", {"bar": str(exp), "asset_targets": sig["asset_targets"], "weights": sig["weights"],
                           "sigma": sig["sigma"], "close": sig["close"],

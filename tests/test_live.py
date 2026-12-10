@@ -246,6 +246,7 @@ def test_weekly_report_builds(tmp_path, two_assets):
     bk, broker, clock, _, _ = _run_days(tmp_path, two_assets, 40)
     text = build(tmp_path / "t.sqlite", days=400, now=clock())
     assert "Equity" in text and "Fills:" in text and "Not halted." in text
+    assert "Closed sub-model trades so far:" in text
 
 
 def test_weekly_report_summary_and_missing_db(tmp_path, two_assets):
@@ -581,3 +582,28 @@ def test_tick_success_resets_backoff(tmp_path, two_assets):
     clock.t = (pd.Timestamp(clock()).floor("D") + pd.Timedelta(days=1, minutes=2)).to_pydatetime()
     tick([bk], clock(), loop, data_fn, lambda: 0.0, sleep=clock.sleep)
     assert loop.fails[bk.name] == 0 and bk.store.get("last_bar") is not None
+
+
+def test_submodel_event_log_matches_backtest_transitions(run200):
+    """The audit trail of sub-model entries/exits equals what the backtest signals say for the
+    same bars: every transition logged once, nothing invented."""
+    two_assets, bk, _, clock = run200
+    logged = sorted((r["bar"], r["symbol"], r["lookback"], r["event"]) for r in
+                    bk.store.con.execute("SELECT bar, symbol, lookback, event FROM submodel_events"))
+    bars = bars_from(two_assets, upto=pd.Timestamp(clock()).floor("h"))
+    first = (two_assets["BTC/USD"].index[0] + pd.Timedelta(days=500)).floor("D")
+    expect = []
+    for a in ("BTC/USD", "ETH/USD"):
+        d = bars[a]["daily"]["close"]
+        subs = compute_asset_signals(d, d, StrategyParams())["submodels"]
+        for n, sm in subs.items():
+            l = sm["long"][sm.index >= first]
+            if l.iloc[0]:
+                expect.append((str(l.index[0]), a, n, "initial_long"))
+            for t, (p, c) in zip(l.index[1:], zip(l.iloc[:-1], l.iloc[1:], strict=True), strict=True):
+                if c != p:
+                    expect.append((str(t), a, n, "entry" if c else "exit"))
+    assert logged == sorted(expect) and len(logged) > 20
+    # idempotent: replaying a cycle's rows adds nothing
+    rows = [(b, s, n, e, 1.0, None) for b, s, n, e in logged[:5]]
+    assert bk.store.record_submodel_events(rows) == 0

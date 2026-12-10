@@ -6,6 +6,8 @@ Tables
   fills   : append-only trade log (this is the track record)
   equity  : equity curve snapshots
   events  : info/warnings/halts
+  submodel_events : append-only sub-model entries/exits (a "closed trade" in the prereg = one
+                    sub-model round trip; this is the audit trail for the 20-trade evaluation)
 Every write commits immediately, so state survives a crash at any point.
 """
 from __future__ import annotations
@@ -28,6 +30,9 @@ CREATE TABLE IF NOT EXISTS fills (
 CREATE TABLE IF NOT EXISTS equity (ts TEXT, equity REAL, cash REAL, positions TEXT);
 CREATE TABLE IF NOT EXISTS events (ts TEXT, level TEXT, message TEXT);
 CREATE TABLE IF NOT EXISTS fee_activities (id TEXT PRIMARY KEY, ts TEXT, raw TEXT);
+CREATE TABLE IF NOT EXISTS submodel_events (
+  ts TEXT, bar TEXT, symbol TEXT, lookback INTEGER, event TEXT, close REAL, stop REAL,
+  UNIQUE (bar, symbol, lookback, event));
 """
 
 
@@ -89,6 +94,15 @@ class Store:
     def event(self, level: str, message: str) -> None:
         self.con.execute("INSERT INTO events VALUES (?,?,?)", (now_iso(), level, message))
         self.con.commit()
+
+    def record_submodel_events(self, rows: list[tuple]) -> int:
+        """rows: (bar, symbol, lookback, event, close, stop). Idempotent per (bar, symbol,
+        lookback, event), so re-running a cycle after a crash never double-counts a trade."""
+        ts = now_iso()
+        cur = self.con.executemany(
+            "INSERT OR IGNORE INTO submodel_events VALUES (?,?,?,?,?,?,?)", [(ts, *r) for r in rows])
+        self.con.commit()
+        return cur.rowcount
 
     def record_fee_activities(self, rows: list[dict]) -> int:
         """Store venue fee records idempotently (keyed by the venue's id). Returns how many were new."""
