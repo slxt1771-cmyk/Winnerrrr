@@ -1,0 +1,59 @@
+{
+  "problems": [],
+  "warnings": [],
+  "account": {
+    "status": "AccountStatus.ACTIVE",
+    "crypto_status": "AccountStatus.ACTIVE",
+    "equity": "1000",
+    "cash": "1000",
+    "currency": "USD"
+  },
+  "crypto_enabled": true,
+  "assets": {
+    "BTC/USD": {
+      "tradable": true,
+      "fractionable": true,
+      "min_order_size": 2.0427e-05,
+      "min_trade_increment": 1e-09,
+      "price_increment": 1e-09,
+      "min_order_usd_at_mid": 0.9936356064690001,
+      "quote": {
+        "bid": 48633.394,
+        "ask": 48653.1,
+        "spread_bps": 4.05,
+        "age_s": 0.1
+      }
+    },
+    "ETH/USD": {
+      "tradable": true,
+      "fractionable": true,
+      "min_order_size": 0.000676453,
+      "min_trade_increment": 1e-09,
+      "price_increment": 1e-09,
+      "min_order_usd_at_mid": 1.0016418831045,
+      "quote": {
+        "bid": 1480.5,
+        "ask": 1480.953,
+        "spread_bps": 3.06,
+        "age_s": 3.1
+      }
+    },
+    "SOL/USD": {
+      "tradable": true,
+      "fractionable": true,
+      "min_order_size": 0.016385276,
+      "min_trade_increment": 1e-09,
+      "price_increment": 1e-09,
+      "min_order_usd_at_mid": 0.9962575513520001,
+      "quote": {
+        "bid": 60.77,
+        "ask": 60.834,
+        "spread_bps": 10.53,
+        "age_s": 8.8
+      }
+    }
+  },
+  "existing_positions": {},
+  "open_orders": 0,
+  "verdict": "PASS"
+}
