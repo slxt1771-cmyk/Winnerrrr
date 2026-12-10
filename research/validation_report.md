@@ -103,3 +103,18 @@ Fills happen N hours after the bar close instead of at it; order size is still d
 - S1 fails (walk-forward −0.73 vs ≥ 0.5), S2 fails (DSR 0.13), S3 passes (correlation with trend 0.36).
 - It wins often but makes too little per trade to pay 0.80% per round trip. This is the fee-math warning from RESEARCH.md in action. It is not added to v1.1.
 - With N = 3, the trend v1.0 DSR is re-computed at 0.9997: A2 still passes.
+
+## Addendum: candidate batch 1 (`research/prereg/candidates_batch1.md`, variants #4–#6, N = 6)
+BTC/ETH 50/50, same sizing, costs and rebalance rules as v1.0. Sharpe at 1× (WF also shown at 2×), max DD.
+
+| Strategy | Calibration | Walk-forward 1× / 2× | Pre-holdout | Max DD | Corr. with v1.0 | Result |
+|---|---|---|---|---|---|---|
+| **v1.0 Donchian ensemble** | **2.16** | 1.02 / 0.95 | **1.54** | **−16%** | — | baseline |
+| C1 TSMOM {30, 90, 180, 365} | 1.65 | 1.06 / 0.93 | 1.34 | −20% | 0.92 | not eligible (B4) |
+| C2 price > SMA {20, 50, 100, 200} | 1.96 | 0.99 / 0.80 | 1.44 | −22% | 0.95 | not eligible (B4) |
+| C3 vol-targeted always-long | 1.32 | 0.98 / 0.97 | 1.14 | **−40%** | 0.76 | benchmark |
+
+**What this says:**
+- **None of the simpler trend rules beats v1.0.** All three are highly correlated with it (0.92–0.95), which is what you would expect if they capture the same underlying trend effect. v1.0 stays.
+- **The important finding is C3.** In 2021–2024, plain vol-targeted buy-and-hold had about the same Sharpe as v1.0 (0.97 vs 0.95 at 2×). The trend timing's value in that period was **drawdown control** (−16% vs −36%), not a better risk-adjusted return. Over the full pre-holdout sample, timing did add Sharpe (1.54 vs 1.14), mostly from 2017–2020. Be honest about this when presenting results: "same Sharpe, less than half the drawdown" is the recent-period claim.
+- With N = 6, v1.0's DSR is still ≥ 0.99, but every extra variant raises the bar.
