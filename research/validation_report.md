@@ -83,10 +83,11 @@ Fills happen N hours after the bar close instead of at it; order size is still d
 | Fill delay | Walk-forward Sharpe (1× / 2× cost) | Pre-holdout Sharpe (1×) | Pre-holdout CAGR (1×) | Avg price drift against us per fill |
 |---|---|---|---|---|
 | 0h (original) | 1.02 / 0.95 | 1.54 | 23.1% | 0 bps |
-| **1h (≈ live execution window)** | **1.01 / 0.94** | **1.53** | **22.9%** | **+5.3 bps** |
+| **1h (≈ live execution window)** | **1.01 / 0.94** | **1.53** | **22.9%** | **+4.8 bps** |
 | 2h | 1.00 / 0.93 | 1.52 | 22.7% | +10.6 bps |
-| 4h | 1.02 / 0.95 | 1.53 | 22.9% | +5.1 bps |
+| 4h | 1.02 / 0.95 | 1.53 | 22.9% | +3.7 bps |
 
 - Executing an hour late costs about 5 bps per fill and about 0.01 Sharpe. The result does not depend on getting the exact closing price.
 - The drift is consistently against us: after a breakout signal, price tends to keep moving in the signal's direction. That fits a real trend effect rather than a backtest artifact. It is also a small argument against a long maker-order wait. In the worst case, a 30-minute limit-order wait costs about as much (≈5 bps) as the taker-vs-maker fee difference saves (10 bps).
 - The 4h variant behaves the same (+3 to +7 bps per fill, Sharpe unchanged).
+- (Numbers updated after fixing an engine bug in delayed-fill mode: a full exit could leave a residual position. The pre-registered results were unaffected, because they use no delay.)

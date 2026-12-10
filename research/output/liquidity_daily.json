@@ -1,71 +1,71 @@
 {
   "book_stats": {
     "BTC/USD": {
-      "snapshots": 3,
-      "hours_covered": 0.02,
-      "median_spread_bps": 2.64,
+      "snapshots": 122,
+      "hours_covered": 2.0,
+      "median_spread_bps": 2.67,
       "buy_p75_bps": {
-        "100": 1.67,
-        "500": 4.87,
-        "1000": 5.55,
-        "2000": 5.89,
-        "5000": 6.1,
-        "10000": 6.16,
-        "50000": 6.22
+        "100": 1.98,
+        "500": 5.0,
+        "1000": 5.62,
+        "2000": 5.92,
+        "5000": 6.11,
+        "10000": 6.17,
+        "50000": 6.23
       },
       "sell_p75_bps": {
-        "100": 1.9,
-        "500": 4.84,
-        "1000": 5.46,
-        "2000": 5.77,
-        "5000": 5.96,
-        "10000": 6.02,
-        "50000": 6.07
+        "100": 2.05,
+        "500": 4.73,
+        "1000": 5.36,
+        "2000": 5.67,
+        "5000": 5.85,
+        "10000": 5.91,
+        "50000": 5.96
       }
     },
     "ETH/USD": {
-      "snapshots": 3,
-      "hours_covered": 0.02,
-      "median_spread_bps": 2.39,
+      "snapshots": 122,
+      "hours_covered": 2.0,
+      "median_spread_bps": 2.84,
       "buy_p75_bps": {
-        "100": 1.73,
-        "500": 4.18,
-        "1000": 4.75,
-        "2000": 5.03,
-        "5000": 5.2,
-        "10000": 5.26,
-        "50000": 7.02
+        "100": 1.99,
+        "500": 4.69,
+        "1000": 5.33,
+        "2000": 5.63,
+        "5000": 5.81,
+        "10000": 5.87,
+        "50000": 7.42
       },
       "sell_p75_bps": {
-        "100": 2.15,
-        "500": 5.54,
-        "1000": 6.23,
-        "2000": 6.57,
-        "5000": 6.78,
-        "10000": 6.85,
-        "50000": 7.73
+        "100": 2.0,
+        "500": 5.0,
+        "1000": 5.63,
+        "2000": 5.96,
+        "5000": 6.15,
+        "10000": 6.21,
+        "50000": 7.79
       }
     },
     "SOL/USD": {
-      "snapshots": 3,
-      "hours_covered": 0.02,
-      "median_spread_bps": 6.44,
+      "snapshots": 122,
+      "hours_covered": 2.0,
+      "median_spread_bps": 8.55,
       "buy_p75_bps": {
-        "100": 4.53,
-        "500": 17.49,
-        "1000": 20.82,
-        "2000": 28.6,
-        "5000": 45.12,
-        "10000": 91.4,
-        "50000": 2245.3
+        "100": 5.82,
+        "500": 16.74,
+        "1000": 19.89,
+        "2000": 28.58,
+        "5000": 44.63,
+        "10000": 111.25,
+        "50000": 2266.86
       },
       "sell_p75_bps": {
-        "100": 4.82,
-        "500": 13.5,
-        "1000": 15.61,
-        "2000": 23.2,
-        "5000": 39.04,
-        "10000": 116.42,
+        "100": 5.75,
+        "500": 15.24,
+        "1000": 17.74,
+        "2000": 25.57,
+        "5000": 42.46,
+        "10000": 108.86,
         "50000": NaN
       }
     }
@@ -77,130 +77,130 @@
     "1000": {
       "book_slippage": {
         "walk_forward": {
-          "cagr": 0.15050658472936917,
-          "sharpe": 1.0379729152615749,
-          "max_dd": -0.15726203053318133,
-          "fee_drag_pct_of_gross": 0.04734142050395088,
-          "turnover_per_yr": 2.491090332211061
+          "cagr": 0.15047896340169742,
+          "sharpe": 1.0378213477302143,
+          "max_dd": -0.15731681925186924,
+          "fee_drag_pct_of_gross": 0.04750269569385711,
+          "turnover_per_yr": 2.4910666808607083
         },
         "pre_holdout": {
-          "cagr": 0.23432362090240444,
-          "sharpe": 1.5620580338199683,
-          "max_dd": -0.15726203053318133,
-          "fee_drag_pct_of_gross": 0.032423791453216624,
-          "turnover_per_yr": 2.232692605063278
+          "cagr": 0.23429596402938624,
+          "sharpe": 1.561914271511314,
+          "max_dd": -0.15731681925186924,
+          "fee_drag_pct_of_gross": 0.03254357344412936,
+          "turnover_per_yr": 2.232658037091627
         },
-        "avg_cost_bps_per_fill": 27.197672726437734,
-        "median_fill_usd": 71.72665088047225,
+        "avg_cost_bps_per_fill": 27.307342586498223,
+        "median_fill_usd": 71.72080651493906,
         "capped_fills": 0,
         "total_fills": 521,
-        "max_participation_seen": 0.00021182993259640648
+        "max_participation_seen": 0.0002118190234097859
       },
       "book_slippage_2x_stress": {
         "walk_forward": {
-          "cagr": 0.14968216413636193,
-          "sharpe": 1.0329850960348161,
-          "max_dd": -0.15854624164566167,
-          "fee_drag_pct_of_gross": 0.05223919169302025,
-          "turnover_per_yr": 2.4907029115921384
+          "cagr": 0.14962696526789832,
+          "sharpe": 1.0326817545941664,
+          "max_dd": -0.15865563008577244,
+          "fee_drag_pct_of_gross": 0.05256178491045256,
+          "turnover_per_yr": 2.490655608797946
         },
         "pre_holdout": {
-          "cagr": 0.23368209664790607,
-          "sharpe": 1.5583353026193978,
-          "max_dd": -0.15854624164566167,
-          "fee_drag_pct_of_gross": 0.03555270657601116,
-          "turnover_per_yr": 2.2320740977341558
+          "cagr": 0.23362681574291488,
+          "sharpe": 1.558047633833611,
+          "max_dd": -0.15865563008577244,
+          "fee_drag_pct_of_gross": 0.03579203541159333,
+          "turnover_per_yr": 2.232004975420205
         },
-        "avg_cost_bps_per_fill": 29.39201470638396,
-        "median_fill_usd": 71.6311165360728,
+        "avg_cost_bps_per_fill": 29.611363697827613,
+        "median_fill_usd": 71.61944432817857,
         "capped_fills": 0,
         "total_fills": 521,
-        "max_participation_seen": 0.00021166764796398714
+        "max_participation_seen": 0.0002116458475786801
       }
     },
     "10000": {
       "book_slippage": {
         "walk_forward": {
-          "cagr": 0.1497070129120306,
-          "sharpe": 1.0331345601557769,
-          "max_dd": -0.15864545202982094,
-          "fee_drag_pct_of_gross": 0.052055280883540646,
-          "turnover_per_yr": 2.4906843167885406
+          "cagr": 0.14971794183561649,
+          "sharpe": 1.0332233698183733,
+          "max_dd": -0.15863081370356946,
+          "fee_drag_pct_of_gross": 0.05199152323306198,
+          "turnover_per_yr": 2.4906783100253076
         },
         "pre_holdout": {
-          "cagr": 0.23361548908375718,
-          "sharpe": 1.5579837026418146,
-          "max_dd": -0.15864545202982094,
-          "fee_drag_pct_of_gross": 0.035652340609133026,
-          "turnover_per_yr": 2.231978853459586
+          "cagr": 0.23362257381532392,
+          "sharpe": 1.558049637064173,
+          "max_dd": -0.15863081370356946,
+          "fee_drag_pct_of_gross": 0.03561516952805525,
+          "turnover_per_yr": 2.2319774483167216
         },
-        "avg_cost_bps_per_fill": 29.794278314486025,
-        "median_fill_usd": 715.4884780270602,
+        "avg_cost_bps_per_fill": 29.772175673893788,
+        "median_fill_usd": 715.5044308102028,
         "capped_fills": 0,
         "total_fills": 523,
-        "max_participation_seen": 0.002116064645541103
+        "max_participation_seen": 0.0021160697485330168
       },
       "book_slippage_2x_stress": {
         "walk_forward": {
-          "cagr": 0.14808384700547594,
-          "sharpe": 1.0233033525363109,
-          "max_dd": -0.1613070871123331,
-          "fee_drag_pct_of_gross": 0.06167393810933377,
-          "turnover_per_yr": 2.4898900592214392
+          "cagr": 0.1481056484065626,
+          "sharpe": 1.0234802934054703,
+          "max_dd": -0.1612779412878418,
+          "fee_drag_pct_of_gross": 0.06154655120258219,
+          "turnover_per_yr": 2.4898780361502535
         },
         "pre_holdout": {
-          "cagr": 0.2322777247302168,
-          "sharpe": 1.5502273833324494,
-          "max_dd": -0.1613070871123331,
-          "fee_drag_pct_of_gross": 0.04200161205094107,
-          "turnover_per_yr": 2.230651412607137
+          "cagr": 0.2322918602639359,
+          "sharpe": 1.5503588717138017,
+          "max_dd": -0.1612779412878418,
+          "fee_drag_pct_of_gross": 0.04192755592393737,
+          "turnover_per_yr": 2.230648589855871
         },
-        "avg_cost_bps_per_fill": 34.58343873585438,
-        "median_fill_usd": 713.170563436518,
+        "avg_cost_bps_per_fill": 34.53941872424102,
+        "median_fill_usd": 713.2023409230396,
         "capped_fills": 0,
         "total_fills": 523,
-        "max_participation_seen": 0.0021123586749251483
+        "max_participation_seen": 0.0021123688278290227
       }
     },
     "100000": {
       "book_slippage": {
         "walk_forward": {
-          "cagr": 0.14952835243318097,
-          "sharpe": 1.0320685367622355,
-          "max_dd": -0.1589425640097224,
-          "fee_drag_pct_of_gross": 0.05311150807228663,
-          "turnover_per_yr": 2.4905980918673745
+          "cagr": 0.14953667973968066,
+          "sharpe": 1.0321375023529022,
+          "max_dd": -0.15892423779321696,
+          "fee_drag_pct_of_gross": 0.05306535478756386,
+          "turnover_per_yr": 2.49059469615556
         },
         "pre_holdout": {
-          "cagr": 0.23221672414389238,
-          "sharpe": 1.5487717255165898,
-          "max_dd": -0.1589425640097224,
-          "fee_drag_pct_of_gross": 0.036634573238678934,
-          "turnover_per_yr": 2.233276035026069
+          "cagr": 0.2322265859175603,
+          "sharpe": 1.5488507896574584,
+          "max_dd": -0.15892423779321696,
+          "fee_drag_pct_of_gross": 0.03659649192955166,
+          "turnover_per_yr": 2.2332780225290976
         },
-        "avg_cost_bps_per_fill": 31.036282250809613,
-        "median_fill_usd": 6952.719308782013,
+        "avg_cost_bps_per_fill": 30.985215781067556,
+        "median_fill_usd": 6952.930943638681,
         "capped_fills": 6,
         "total_fills": 528,
         "max_participation_seen": 0.01
       },
       "book_slippage_2x_stress": {
         "walk_forward": {
-          "cagr": 0.14772746996167863,
-          "sharpe": 1.021173239056591,
-          "max_dd": -0.1618994705855037,
-          "fee_drag_pct_of_gross": 0.06378415309345122,
-          "turnover_per_yr": 2.4897174451248616
+          "cagr": 0.14774433505091866,
+          "sharpe": 1.0213122325640933,
+          "max_dd": -0.16186269198166814,
+          "fee_drag_pct_of_gross": 0.06369026407075352,
+          "turnover_per_yr": 2.4897106663009447
         },
         "pre_holdout": {
-          "cagr": 0.23065121170138014,
-          "sharpe": 1.5397047123048615,
-          "max_dd": -0.1618994705855037,
-          "fee_drag_pct_of_gross": 0.043888473795131354,
-          "turnover_per_yr": 2.231768391952006
+          "cagr": 0.2306710515880468,
+          "sharpe": 1.539863483616919,
+          "max_dd": -0.16186269198166814,
+          "fee_drag_pct_of_gross": 0.04381157492030991,
+          "turnover_per_yr": 2.2317724418425984
         },
-        "avg_cost_bps_per_fill": 37.06975294065687,
-        "median_fill_usd": 6931.630643697685,
+        "avg_cost_bps_per_fill": 36.96730502402184,
+        "median_fill_usd": 6932.052879326964,
         "capped_fills": 6,
         "total_fills": 528,
         "max_participation_seen": 0.01
@@ -209,106 +209,106 @@
     "1000000": {
       "book_slippage": {
         "walk_forward": {
-          "cagr": 0.14392616388763213,
-          "sharpe": 1.00102286838162,
-          "max_dd": -0.16865684984392215,
-          "fee_drag_pct_of_gross": 0.06150081440672245,
-          "turnover_per_yr": 2.4722399282243224
+          "cagr": 0.1438301218823712,
+          "sharpe": 1.0011514891115245,
+          "max_dd": -0.16900686968174472,
+          "fee_drag_pct_of_gross": 0.06183298344061832,
+          "turnover_per_yr": 2.4770854391567494
         },
         "pre_holdout": {
-          "cagr": 0.21688035431490227,
-          "sharpe": 1.4793062582766316,
-          "max_dd": -0.16865684984392215,
-          "fee_drag_pct_of_gross": 0.04188819543297536,
-          "turnover_per_yr": 2.210320652242646
+          "cagr": 0.21705211051492146,
+          "sharpe": 1.481022319535675,
+          "max_dd": -0.16900686968174472,
+          "fee_drag_pct_of_gross": 0.04205042883509996,
+          "turnover_per_yr": 2.214040924002458
         },
-        "avg_cost_bps_per_fill": 32.506286733075925,
-        "median_fill_usd": 29771.348851836112,
-        "capped_fills": 356,
-        "total_fills": 846,
+        "avg_cost_bps_per_fill": 32.62942609491377,
+        "median_fill_usd": 35707.217586458915,
+        "capped_fills": 317,
+        "total_fills": 785,
         "max_participation_seen": 0.010000000000000002
       },
       "book_slippage_2x_stress": {
         "walk_forward": {
-          "cagr": 0.1410465086240007,
-          "sharpe": 0.9835830040240003,
-          "max_dd": -0.1731796023933011,
-          "fee_drag_pct_of_gross": 0.07950915801695625,
-          "turnover_per_yr": 2.4721548963828126
+          "cagr": 0.14125225269337793,
+          "sharpe": 0.9849528980235261,
+          "max_dd": -0.17357957665245283,
+          "fee_drag_pct_of_gross": 0.0797346303674067,
+          "turnover_per_yr": 2.472228335686958
         },
         "pre_holdout": {
-          "cagr": 0.2146756050521217,
-          "sharpe": 1.4662766706867894,
-          "max_dd": -0.1731796023933011,
-          "fee_drag_pct_of_gross": 0.05344913282227052,
-          "turnover_per_yr": 2.209154661796661
+          "cagr": 0.21500323870954818,
+          "sharpe": 1.468392196522437,
+          "max_dd": -0.17357957665245283,
+          "fee_drag_pct_of_gross": 0.053590140973271104,
+          "turnover_per_yr": 2.2095012411716066
         },
-        "avg_cost_bps_per_fill": 40.000937816894,
-        "median_fill_usd": 29788.2781478282,
-        "capped_fills": 355,
-        "total_fills": 845,
+        "avg_cost_bps_per_fill": 40.23901219258576,
+        "median_fill_usd": 35345.06931061667,
+        "capped_fills": 314,
+        "total_fills": 783,
         "max_participation_seen": 0.010000000000000002
       }
     },
     "10000000": {
       "book_slippage": {
         "walk_forward": {
-          "cagr": 0.14107860406345285,
-          "sharpe": 1.0052613060727418,
-          "max_dd": -0.16995280208521513,
-          "fee_drag_pct_of_gross": 0.05735040395295751,
-          "turnover_per_yr": 1.9496986265392384
+          "cagr": 0.13088009658585875,
+          "sharpe": 0.9497286298424148,
+          "max_dd": -0.1839513050910967,
+          "fee_drag_pct_of_gross": 0.06315665423455902,
+          "turnover_per_yr": 1.9985025912208916
         },
         "pre_holdout": {
-          "cagr": 0.1668058177750671,
-          "sharpe": 1.2157156532741435,
-          "max_dd": -0.16995280208521513,
-          "fee_drag_pct_of_gross": 0.04221294627850744,
-          "turnover_per_yr": 1.6561030606573528
+          "cagr": 0.1665613744113481,
+          "sharpe": 1.2342494028351985,
+          "max_dd": -0.1839513050910967,
+          "fee_drag_pct_of_gross": 0.0441441910920623,
+          "turnover_per_yr": 1.7031861215789024
         },
-        "avg_cost_bps_per_fill": 33.86960770404364,
-        "median_fill_usd": 43442.28814058,
-        "capped_fills": 2382,
-        "total_fills": 2661,
+        "avg_cost_bps_per_fill": 34.26865130524137,
+        "median_fill_usd": 54584.020000646095,
+        "capped_fills": 2019,
+        "total_fills": 2260,
         "max_participation_seen": 0.010000000000000002
       },
       "book_slippage_2x_stress": {
         "walk_forward": {
-          "cagr": 0.13746144611001831,
-          "sharpe": 0.9826124685736372,
-          "max_dd": -0.1742778860819566,
-          "fee_drag_pct_of_gross": 0.07989475319241125,
-          "turnover_per_yr": 1.9557148314621786
+          "cagr": 0.12723631293064597,
+          "sharpe": 0.9268014139354068,
+          "max_dd": -0.1903359209900244,
+          "fee_drag_pct_of_gross": 0.08798847875968531,
+          "turnover_per_yr": 2.002204781097535
         },
         "pre_holdout": {
-          "cagr": 0.1643649682012065,
-          "sharpe": 1.1999748579396456,
-          "max_dd": -0.1742778860819566,
-          "fee_drag_pct_of_gross": 0.057789048708913625,
-          "turnover_per_yr": 1.6589013843344897
+          "cagr": 0.16408544458973928,
+          "sharpe": 1.2183655164985543,
+          "max_dd": -0.1903359209900244,
+          "fee_drag_pct_of_gross": 0.060401900139261715,
+          "turnover_per_yr": 1.7039386491400228
         },
-        "avg_cost_bps_per_fill": 42.71853957542108,
-        "median_fill_usd": 42792.01431562424,
-        "capped_fills": 2373,
-        "total_fills": 2655,
+        "avg_cost_bps_per_fill": 43.51891691588437,
+        "median_fill_usd": 54480.71948758494,
+        "capped_fills": 2004,
+        "total_fills": 2250,
         "max_participation_seen": 0.010000000000000002
       }
     }
   },
   "prereg_flat_1x_reference": {
     "walk_forward": {
-      "cagr": 0.1470296836871754,
-      "sharpe": 1.016969952610454,
-      "max_dd": -0.1630950107071698,
-      "fee_drag_pct_of_gross": 0.06791170041143349,
-      "turnover_per_yr": 2.489337970852592
+      "cagr": 0.14702968368717562,
+      "sharpe": 1.0169699526104548,
+      "max_dd": -0.16309501070716936,
+      "fee_drag_pct_of_gross": 0.06791170041143342,
+      "turnover_per_yr": 2.4893379708525916
     },
     "pre_holdout": {
       "cagr": 0.23116769067683185,
-      "sharpe": 1.5438417083518177,
-      "max_dd": -0.1630950107071698,
+      "sharpe": 1.543841708351817,
+      "max_dd": -0.16309501070716936,
       "fee_drag_pct_of_gross": 0.0467345595877607,
-      "turnover_per_yr": 2.229623398018478
+      "turnover_per_yr": 2.2296233980184774
     },
     "avg_cost_bps_per_fill": 40.00000000000001,
     "median_fill_usd": 71.11143859509852,

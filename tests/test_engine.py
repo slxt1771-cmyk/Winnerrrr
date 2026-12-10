@@ -88,3 +88,15 @@ def test_fill_delay_price_used():
                         apply_caps=False, fill_prices=fills)
     # paid 1000 for 1000/110 units, marked at 100 -> equity ~909
     assert abs(r.equity.iloc[-1] - 1000 / 110 * 100) < 1e-6
+
+
+def test_delayed_full_exit_leaves_no_residual_or_short():
+    idx = pd.date_range("2020-01-01", periods=4, freq="D", tz="UTC")
+    closes = pd.DataFrame({"A": [100.0] * 4}, index=idx)
+    fills = pd.DataFrame({"A": [100.0, 100.0, 90.0, 90.0]}, index=idx)   # exit fills 10% lower
+    tgt = pd.DataFrame({"A": [0.5, 0.5, 0.0, 0.0]}, index=idx)
+    ch = pd.DataFrame({"A": [True, False, True, False]}, index=idx)
+    r = engine.simulate(closes, tgt, ch, {"A": 1.0}, 0.0, pd.Timedelta(days=1), idx[0], equity0=1000,
+                        apply_caps=False, fill_prices=fills)
+    assert r.weights["A"].iloc[-1] == 0.0
+    assert abs(r.equity.iloc[-1] - 950.0) < 1e-9          # lost 10% on the $500 position

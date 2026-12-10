@@ -112,12 +112,22 @@ def simulate(closes: pd.DataFrame, targets: pd.DataFrame, changed: pd.DataFrame,
                 continue
             if slippage_fn is not None:  # re-price at the (possibly capped) actual size
                 c = cost_per_side + slippage_fn(assets[j], "buy" if delta > 0 else "sell", abs(delta))
-            fee = abs(delta) * c
-            cash -= delta + fee
+            # The order QUANTITY is fixed at decision time (close price), as a real order is.
+            # With a delayed fill the cash leg uses the later price, so a full exit sells exactly
+            # the units held (no residual or accidental short).
             fp = F[i, j] if np.isfinite(F[i, j]) else p[j]
-            units[j] += delta / fp
+            qty = delta / p[j]
+            if tgt == 0 and delta < 0:
+                qty = -units[j]
+            notional = qty * fp
+            if notional > 0 and notional * (1 + c) > cash:   # never spend cash we don't have
+                notional = max(cash, 0.0) / (1 + c)
+                qty = notional / fp
+            fee = abs(notional) * c
+            cash -= notional + fee
+            units[j] += qty
             costs += fee
-            fills.append((idx[i] + bar_len, assets[j], delta, p[j], fee, fp))
+            fills.append((idx[i] + bar_len, assets[j], notional, p[j], fee, fp))
         equity = cash + units @ p
         eq_out[i] = equity
         w_out[i] = units * p / equity
