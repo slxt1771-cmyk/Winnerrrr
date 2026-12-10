@@ -143,3 +143,16 @@ Note: at 6 months this criterion (−18.7%) is tighter than the 25% kill switch,
 - D1 changes almost nothing. ETH's own trend states already line up with BTC's most of the time.
 - D2 is worse on every measure. Acting on the daily close matters, which supports v1.0's daily schedule.
 - v1.0's DSR at N = 8 is still 0.998. **Six alternatives tried, none better.** They are highly correlated with v1.0, so this shows the trend effect is robust across implementations and v1.0 is not a fragile pick. It does not prove v1.0 is uniquely good.
+
+## Addendum: risk-free rate and idle cash (`research/cash_yield.py`)
+Every Sharpe above uses rf = 0, as pre-registered. v1.0 holds cash ~85% of the time, and T-bills paid ~5% in 2023–24, so rf = 0 flatters it. Using approximate annual-average 3-month T-bill rates:
+
+| Window (cost) | Sharpe, rf = 0 (as registered) | **Excess Sharpe, idle cash** | Excess Sharpe, idle cash in T-bills | CAGR without → with T-bill yield |
+|---|---|---|---|---|
+| Calibration (1×) | 2.16 | 2.06 | 2.15 | 32.6% → 34.3% |
+| Walk-forward (1×) | 1.01 | **0.80** | 0.96 | 14.7% → 17.4% |
+| Walk-forward (2×) | 0.94 | **0.73** | 0.89 | — |
+| Pre-holdout (1×) | 1.54 | 1.39 | 1.51 | 22.9% → 25.1% |
+
+- **The acceptance result stands as registered** (A1 used rf = 0). Even the strict excess-return walk-forward Sharpe at 2× (0.73) clears the 0.5 bar. But **0.73 is the honest planning number**, not 0.95.
+- **Product idea (a v1.1 operational proposal, not a strategy change):** park idle cash in a T-bill ETF in the same Alpaca account. It adds ~2–3% a year and recovers most of the gap. It also adds equity orders and a second asset class to the risk manager, so it is out of scope for v1.0.

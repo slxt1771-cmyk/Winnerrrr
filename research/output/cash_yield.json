@@ -1,0 +1,29 @@
+{
+  "calibration": {
+    "cagr_no_yield": 0.32616880056886477,
+    "cagr_with_yield": 0.3427578735819874,
+    "sharpe_rf0_no_yield": 2.162479379956462,
+    "sharpe_rf0_with_yield": 2.254119032749488,
+    "max_dd_no_yield": -0.09085745483360597,
+    "max_dd_with_yield": -0.08614857238055751,
+    "avg_cash_share": 0.8842123613689702
+  },
+  "walk_forward": {
+    "cagr_no_yield": 0.14702968368717517,
+    "cagr_with_yield": 0.17389612712461955,
+    "sharpe_rf0_no_yield": 1.011571189544379,
+    "sharpe_rf0_with_yield": 1.1710390949992189,
+    "max_dd_no_yield": -0.16309501070717114,
+    "max_dd_with_yield": -0.13311323952726017,
+    "avg_cash_share": 0.8142676309693392
+  },
+  "pre_holdout": {
+    "cagr_no_yield": 0.22909090399186227,
+    "cagr_with_yield": 0.25147442951511234,
+    "sharpe_rf0_no_yield": 1.5438417083518186,
+    "sharpe_rf0_with_yield": 1.6720376344318464,
+    "max_dd_no_yield": -0.1630950107071697,
+    "max_dd_with_yield": -0.13311323952726084,
+    "avg_cash_share": 0.8476628899870783
+  }
+}
