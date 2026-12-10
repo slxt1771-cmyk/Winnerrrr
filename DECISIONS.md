@@ -65,5 +65,5 @@ Bootstrap of v1.0's own returns (validation report, false-stop addendum): if the
 - **Not changed.** PREREGISTRATION v1.0 §4.8 stands as written.
 - Options for the owner, to decide **before** any live data exists:
   - (a) Keep it as is, accepting roughly a 1-in-4 chance of stopping a working strategy.
-  - (b) Amend in v1.1: criterion 1 becomes "net Sharpe < 0 at 12 months / 40 closed trades, whichever is later"; 6 months stays a checkpoint, judged by criteria 2 and 3 only. Estimated false-stop rate about half of (a), to be confirmed with `research/false_stop.py` at 365 days if chosen.
+  - (b) Amend in v1.1: criterion 1 becomes "net Sharpe < 0 at 12 months / 40 closed trades, whichever is later"; 6 months stays a checkpoint, judged by criteria 2 and 3 only. Measured false-stop rate at 365 days: 10–11% on the full-sample return process, 20–22% on the walk-forward one (vs 20–21% / 30–32% at 6 months). Better, but still not small: no affordable horizon makes a Sharpe-only stop reliable, which is why the drawdown and cost criteria carry most of the weight.
 - My recommendation: (b). The reason is statistical power, not results; no live result exists yet. Choosing it after live trading starts would be tuning, so it is only legitimate now.
