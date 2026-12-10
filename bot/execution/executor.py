@@ -54,7 +54,9 @@ class Executor:
         self.sleep = sleep or time.sleep
         self.requote_every, self.max_passive, self.poll = requote_every, max_passive, poll
         self.min_notional = min_notional
-        self._seq = 0
+        # Client order ids must stay unique across restarts (Alpaca rejects a reused id, and the
+        # store's primary key would too), so the sequence continues from the orders on record.
+        self._seq = store.order_count()
 
     def _cid(self, cycle: str, symbol: str) -> str:
         self._seq += 1

@@ -700,3 +700,20 @@ def test_inflight_partial_fill_is_not_double_counted(tmp_path, two_assets):
     run_cycle(bk, clock(), data_fn, sleep=clock.sleep)
     assert not bk.risk.halted, (tmp_path / "t.HALT").read_text()
     assert bk.store.unresolved_orders() == []
+
+
+def test_client_order_ids_unique_across_restart(tmp_path):
+    """A restart mid-cycle re-runs the same cycle: new order ids must not collide with old ones."""
+    clock = Clock(datetime(2026, 1, 1, tzinfo=UTC))
+    b = SimBroker(1000, quote_fn_factory({"BTC/USD": 50000.0}, clock))
+
+    def executor():  # a fresh process: new Store/Executor objects on the same DB
+        st = Store(tmp_path / "s.sqlite")
+        return Executor(b, RiskManager(tmp_path / "h", clock=clock), st, clock=clock, sleep=clock.sleep,
+                        max_passive=timedelta(0)), st
+    ex1, _ = executor()
+    assert ex1.rebalance("BTC/USD", 0.001, 50000.0, "c1", {"BTC/USD": 0.05}).status == "done"
+    ex2, st = executor()
+    assert ex2.rebalance("BTC/USD", 0.001, 50000.0, "c1", {"BTC/USD": 0.1}).status == "done"
+    ids = [r["client_id"] for r in st.con.execute("SELECT client_id FROM orders")]
+    assert len(ids) == len(set(ids)) == 2

@@ -96,6 +96,9 @@ class Store:
         self.con.execute(f"UPDATE orders SET {sets} WHERE client_id=?", (*fields.values(), client_id))
         self._commit()
 
+    def order_count(self) -> int:
+        return self.con.execute("SELECT COUNT(*) FROM orders").fetchone()[0]
+
     def unresolved_orders(self) -> list[dict]:
         rows = self.con.execute("SELECT * FROM orders WHERE status IN ('intent','submitted')").fetchall()
         return [dict(r) for r in rows]
