@@ -54,7 +54,12 @@ class Book:
     executor: Executor = field(init=False)
 
     def __post_init__(self):
-        self.executor = Executor(self.broker, self.risk, self.store)
+        from bot.broker.sim import SimBroker
+        # A simulated broker that never fills limits assumes taker fills (the backtest's worst
+        # case), so waiting 30 minutes for a maker fill would only waste time.
+        passive = timedelta(0) if isinstance(self.broker, SimBroker) and not self.broker.fill_limits else None
+        self.executor = Executor(self.broker, self.risk, self.store,
+                                 **({"max_passive": passive} if passive is not None else {}))
 
 
 # --------------------------------------------------------------------------- pure helpers
@@ -203,19 +208,22 @@ def watchdog(book: Book, now: datetime) -> None:
 
 # --------------------------------------------------------------------------- wiring
 
-def build_books(cfg: dict, state_dir: Path) -> list[Book]:
-    from bot.broker.alpaca import AlpacaBroker
+def build_books(cfg: dict, state_dir: Path, dry_run: bool = False) -> list[Book]:
+    """dry_run: every book uses a SimBroker on keyless live Alpaca quotes (no account needed)."""
     from bot.broker.sim import SimBroker
+    from bot.data.live import keyless_quote
     books, quote_src = [], None
     for bc in cfg["books"]:
         alert = Alerter(bc["name"], heartbeat_file=state_dir / "heartbeat")
-        if bc["broker"] == "alpaca_paper":
+        if dry_run:
+            broker = SimBroker(cash=float(bc.get("sim_cash", 1000)), quote_fn=keyless_quote)
+        elif bc["broker"] == "alpaca_paper":
+            from bot.broker.alpaca import AlpacaBroker
             broker = AlpacaBroker(paper=True)
             quote_src = quote_src or broker
         elif bc["broker"] == "sim":
-            src = quote_src or AlpacaBroker(paper=True)  # live quotes from Alpaca market data
-            quote_src = src
-            broker = SimBroker(cash=float(bc.get("sim_cash", 1000)), quote_fn=src.get_quote)
+            quote_fn = quote_src.get_quote if quote_src else keyless_quote
+            broker = SimBroker(cash=float(bc.get("sim_cash", 1000)), quote_fn=quote_fn)
         else:
             raise ValueError(f"unsupported broker {bc['broker']} (live trading is not enabled in v1.0)")
         store = Store(state_dir / f"{bc['name']}.sqlite")
@@ -234,11 +242,13 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--config", default="config/settings.yaml")
     ap.add_argument("--once", action="store_true")
+    ap.add_argument("--dry-run", action="store_true",
+                    help="simulated brokers on live keyless quotes; state goes to state/dryrun/")
     args = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
     cfg = yaml.safe_load(Path(args.config).read_text())
-    state_dir = Path(cfg["paths"]["state_dir"])
-    books = build_books(cfg, state_dir)
+    state_dir = Path(cfg["paths"]["state_dir"]) / ("dryrun" if args.dry_run else "")
+    books = build_books(cfg, state_dir, dry_run=args.dry_run)
     last_watch = datetime.min.replace(tzinfo=timezone.utc)
     while True:
         now = datetime.now(timezone.utc)

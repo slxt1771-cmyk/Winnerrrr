@@ -49,3 +49,12 @@ def test_integrity_flags(hourly):
     assert integrity_report(bad)["gaps"] == 1 and not integrity_report(bad)["ok"]
     jump = d.copy(); jump.iloc[20, jump.columns.get_loc("close")] *= 2
     assert len(integrity_report(jump)["large_moves"]) >= 1
+
+
+def test_update_cache_with_empty_fetch_keeps_float(tmp_path, monkeypatch, hourly):
+    from bot.data import historical as h
+    h.save_hourly(hourly, h.cache_path(tmp_path, "coinbase", "BTC/USD"))
+    monkeypatch.setattr(h, "fetch_coinbase_hourly",
+                        lambda *a, **k: pd.DataFrame(columns=h.COLS, index=pd.DatetimeIndex([], tz="UTC", name="ts")))
+    df = h.update_cache(tmp_path, "coinbase", "BTC/USD", now=hourly.index[-1] + pd.Timedelta(hours=1))
+    assert all(df[c].dtype == float for c in h.COLS)

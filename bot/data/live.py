@@ -18,3 +18,16 @@ def refresh_bars(symbols: list[str], data_dir: Path | str = "data", now: pd.Time
         filled = h.fill_hourly_gaps(hourly)
         out[s] = {"daily": h.aggregate(filled, "1D"), "4h": h.aggregate(filled, "4h")}
     return out
+
+
+def keyless_quote(symbol: str):
+    """Latest Alpaca quote via the public market-data endpoint (no API key), for dry runs and
+    simulated books when no keys are configured."""
+    import requests
+    from bot.broker.base import Quote
+    r = requests.get("https://data.alpaca.markets/v1beta3/crypto/us/latest/quotes",
+                     params={"symbols": symbol}, timeout=15)
+    r.raise_for_status()
+    q = r.json()["quotes"][symbol]
+    import pandas as pd
+    return Quote(bid=float(q["bp"]), ask=float(q["ap"]), ts=pd.Timestamp(q["t"]).to_pydatetime())

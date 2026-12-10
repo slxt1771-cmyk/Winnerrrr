@@ -137,7 +137,10 @@ def update_cache(data_dir: Path, source: str, symbol: str, now: pd.Timestamp | N
         new = fetch_alpaca_hourly(symbol, start, now)
     else:
         raise ValueError(source)
-    df = new if old is None else pd.concat([old, new])
+    parts = [x for x in (old, new) if x is not None and not x.empty]
+    if not parts:
+        raise RuntimeError(f"no data for {source} {symbol}")
+    df = pd.concat(parts)[COLS].astype(float)   # an empty fetch must not turn prices into object dtype
     df = df[~df.index.duplicated(keep="last")].sort_index()
     df = df[df.index < now]  # only fully closed hours
     save_hourly(df, path)

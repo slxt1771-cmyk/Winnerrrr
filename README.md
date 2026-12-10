@@ -13,3 +13,14 @@ python -m research.robustness             # grid, PBO, bootstrap drawdowns, kill
 python -m research.backtest --open-holdout  # ONCE, after pre-holdout results are recorded
 ```
 Outputs go to `research/output/`.
+
+## Paper trading (Phase 3)
+```bash
+python -m bot.runner --dry-run --once     # whole pipeline on live data, simulated brokers, no keys
+python -m scripts.check_alpaca            # Phase 0 exit check (needs paper keys in .env)
+python -m bot.runner                      # paper books from config/settings.yaml, forever
+python -m bot.data.spread_logger          # run continuously (7+ days needed)
+python -m reports.make_report --book daily
+python -m reports.spread_heatmap
+```
+Deployment on an always-on machine: `deploy/SETUP.md`. A halt writes `state/<book>.HALT`; read it, fix the cause, delete it, then restart.
