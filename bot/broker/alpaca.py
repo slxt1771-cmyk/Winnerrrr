@@ -10,6 +10,7 @@ Notes (see DECISIONS.md):
 from __future__ import annotations
 
 import logging
+import math
 import os
 from datetime import timezone
 
@@ -21,6 +22,12 @@ log = logging.getLogger(__name__)
 def is_not_found(e: Exception) -> bool:
     """True only for an HTTP 404 from Alpaca (alpaca-py APIError exposes status_code)."""
     return getattr(e, "status_code", None) == 404
+
+
+def qty9(qty: float) -> float:
+    """Alpaca crypto quantities take at most 9 decimals. Floor (never round up), so float noise
+    such as 0.30000000000000004 can't push a full-exit sell above the coins actually held."""
+    return math.floor(qty * 1e9 + 1e-6) / 1e9
 
 
 def _norm(symbol: str) -> str:
@@ -45,8 +52,10 @@ class AlpacaBroker(Broker):
     # -- account / positions
     def get_account(self) -> Account:
         a = self.trading.get_account()
-        status = str(getattr(a, "crypto_status", "") or "")
-        return Account(equity=float(a.equity), cash=float(a.cash), crypto_enabled=status.upper().endswith("ACTIVE"))
+        st = getattr(a, "crypto_status", None)
+        status = str(getattr(st, "value", st) or "").upper()
+        # exact match: AccountStatus also has INACTIVE, which a suffix test would accept
+        return Account(equity=float(a.equity), cash=float(a.cash), crypto_enabled=status == "ACTIVE")
 
     def get_positions(self) -> dict[str, float]:
         out = {}
@@ -63,7 +72,15 @@ class AlpacaBroker(Broker):
         return Quote(bid=float(q.bid_price), ask=float(q.ask_price), ts=ts)
 
     def get_asset_rules(self, symbol: str) -> AssetRules:
-        a = self.trading.get_asset(symbol)
+        # alpaca-py puts the symbol straight into the URL path, so "BTC/USD" would become
+        # /assets/BTC/USD. Use the slashless form; fall back to an encoded slash on a 404.
+        try:
+            a = self.trading.get_asset(symbol.replace("/", ""))
+        except Exception as e:
+            if not is_not_found(e):
+                raise
+            from urllib.parse import quote
+            a = self.trading.get_asset(quote(symbol, safe=""))
         return AssetRules(min_order_size=float(a.min_order_size or 0),
                           min_trade_increment=float(a.min_trade_increment or 0),
                           price_increment=float(a.price_increment or 0))
@@ -79,14 +96,14 @@ class AlpacaBroker(Broker):
     def submit_limit(self, symbol, side, qty, price, client_id) -> str:
         from alpaca.trading.enums import OrderSide, TimeInForce
         from alpaca.trading.requests import LimitOrderRequest
-        return self._submit(LimitOrderRequest(symbol=symbol, qty=qty, limit_price=price,
+        return self._submit(LimitOrderRequest(symbol=symbol, qty=qty9(qty), limit_price=price,
                                               side=OrderSide(side), time_in_force=TimeInForce.GTC,
                                               client_order_id=client_id))
 
     def submit_market(self, symbol, side, qty, client_id) -> str:
         from alpaca.trading.enums import OrderSide, TimeInForce
         from alpaca.trading.requests import MarketOrderRequest
-        return self._submit(MarketOrderRequest(symbol=symbol, qty=qty, side=OrderSide(side),
+        return self._submit(MarketOrderRequest(symbol=symbol, qty=qty9(qty), side=OrderSide(side),
                                                time_in_force=TimeInForce.IOC, client_order_id=client_id))
 
     def get_order(self, order_id: str) -> OrderStatus:
