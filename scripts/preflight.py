@@ -79,6 +79,14 @@ def check_spreads(need_days: float = 7.0) -> tuple[str, str]:
     return ("PASS", msg) if span >= need_days and cover > 0.8 else ("TODO", msg + f"; need >= {need_days:.0f} days")
 
 
+def check_measured_cost() -> tuple[str, str]:
+    p = ROOT / "research/output/measured_cost.json"
+    if p.exists():
+        m = json.loads(p.read_text())
+        return "PASS", f"measured cost written: {m['portfolio_base_per_side']:.3%} per side (re-run the backtest with it)"
+    return "TODO", "measured half-spread not applied yet: python -m research.measured_cost once spreads are eligible (D-018)"
+
+
 def check_decisions() -> list[tuple[str, str]]:
     txt = (ROOT / "DECISIONS.md").read_text()
     out = []
@@ -119,7 +127,8 @@ def main() -> None:
     sections = {
         "Phase 0 (setup)": [check_gitignore(), check_env(e), check_phase0()],
         "Phase 1 (data + spreads)": [check_data(), check_spreads()],
-        "Phase 2 (validation)": [("PASS", "A1–A3 pass (research/validation_report.md)"), check_holdout()],
+        "Phase 2 (validation)": [("PASS", "A1–A3 pass (research/validation_report.md)"), check_measured_cost(),
+                                 check_holdout()],
         "Phase 3 (paper)": [check_paper_weeks()],
         "Before Phase 4 (live)": check_decisions(),
     }
