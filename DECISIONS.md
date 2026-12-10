@@ -105,3 +105,7 @@ Neither change relaxes a check: every position is still reconciled, at the first
 
 ## D-024 (2026-12-10): Start-of-day equity survives an outage across midnight
 - The daily-loss baseline was the first equity reading after 00:00 UTC. If the bot was down across midnight (restart, network) a drop in that gap was baked into the baseline and never seen. Now the baseline is the last equity observed in the hour before midnight, when there is one; otherwise the first reading of the day, as before. A move between that last reading and midnight is counted against the new day: stricter, by design. Readings older than an hour are not used, so a long outage cannot compare against a stale level. Cash flows rescale this reading too (D-022).
+
+## D-025 (2026-12-10): Every halt and clearance is in the track record; "4 clean weeks" means in a row
+- Most halts (mismatch, drawdown, daily loss, clock skew, rejections, stale data) were recorded only in the HALT flag file and the phone alert. Clearing a halt means deleting that file, so the book's database kept no trace of it. Now every risk-manager alert (halts and the D-023 reminders) is also written to the book's `events` table as `critical`. When the bot starts and finds a recorded halt whose flag file is gone, it logs "halt cleared by operator".
+- Preflight's Phase 3 check counted *all* error/critical events ever: one early error blocked PASS forever, which nobody would respect for long. It now needs 28 consecutive days since the last error, critical event or halt, which is what "≥ 4 weeks clean operation" means.

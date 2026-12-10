@@ -103,23 +103,28 @@ def check_holdout() -> tuple[str, str]:
         ("TODO", "holdout still locked: open once, after measured spreads/fees are in (A4)")
 
 
-def check_paper_weeks(need_days: float = 28.0) -> tuple[str, str]:
-    db = ROOT / "state/daily.sqlite"
+def check_paper_weeks(need_days: float = 28.0, root: Path = ROOT) -> tuple[str, str]:
+    db = root / "state/daily.sqlite"
     if not db.exists():
         return "TODO", "paper trading not started (Phase 3 needs >= 4 clean weeks)"
     con = sqlite3.connect(db)
     row = con.execute("SELECT MIN(ts), MAX(ts) FROM equity").fetchone()
-    errs = con.execute("SELECT COUNT(*) FROM events WHERE level IN ('error','critical')").fetchone()[0]
+    errs, last_err = con.execute("SELECT COUNT(*), MAX(ts) FROM events WHERE level IN ('error','critical')").fetchone()
     con.close()
     if not row[0]:
         return "TODO", "paper book has no equity snapshots yet"
     from datetime import datetime
-    days = (datetime.fromisoformat(row[1]) - datetime.fromisoformat(row[0])).total_seconds() / DAY
-    halted = (ROOT / "state/daily.HALT").exists()
-    msg = f"paper trading {days:.0f} days, {errs} error/critical events" + (", HALTED" if halted else "")
+    t0, t1 = datetime.fromisoformat(row[0]), datetime.fromisoformat(row[1])
+    # "4 clean weeks" = 28 consecutive days with no error, critical event or halt: the clock
+    # restarts after the last one (halts are logged as critical events, D-025)
+    start = max(t0, datetime.fromisoformat(last_err)) if last_err else t0
+    days, clean = (t1 - t0).total_seconds() / DAY, max(0.0, (t1 - start).total_seconds() / DAY)
+    halted = (root / "state/daily.HALT").exists()
+    msg = (f"paper trading {days:.0f} days, {clean:.0f} clean since the last problem "
+           f"({errs} error/critical events in total)") + (", HALTED" if halted else "")
     if halted:
         return "FAIL", msg
-    return ("PASS", msg) if days >= need_days and errs == 0 else ("TODO", msg + f"; need {need_days:.0f} clean days")
+    return ("PASS", msg) if clean >= need_days else ("TODO", msg + f"; need {need_days:.0f} clean days in a row")
 
 
 def main() -> None:

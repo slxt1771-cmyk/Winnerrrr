@@ -327,9 +327,32 @@ def build_books(cfg: dict, state_dir: Path, dry_run: bool = False) -> list[Book]
             saved = store.get("sim_account")
             if saved:
                 broker.restore(saved)
-        risk = RiskManager(state_dir / f"{bc['name']}.HALT", alert=alert)
+        risk = RiskManager(state_dir / f"{bc['name']}.HALT", alert=_halt_logger(store, alert))
+        record_halt_clearance(store, risk)
         books.append(Book(bc["name"], bc["variant"], bc["assets"], bc["alloc"], broker, store, risk, alert))
     return books
+
+
+def _halt_logger(store: Store, alert: Callable[[str, str], None]) -> Callable[[str, str], None]:
+    """Risk-manager alerts (halts and reminders) also go into the book's events table. The halt
+    file is deleted when a human clears it, so without this the track record would lose every
+    halt that was ever cleared."""
+    def log_and_alert(level: str, message: str) -> None:
+        try:
+            store.event(level, message)
+            if message.startswith("HALT:"):
+                store.set("halt_open", message)
+        finally:
+            alert(level, message)        # the phone alert goes out even if the DB write fails
+    return log_and_alert
+
+
+def record_halt_clearance(store: Store, risk: RiskManager) -> None:
+    """At startup: a halt recorded in the store whose flag file is gone was cleared by a human."""
+    open_halt = store.get("halt_open")
+    if open_halt and not risk.halted:
+        store.event("info", f"halt cleared by operator (flag file removed) before this start: {open_halt}")
+        store.set("halt_open", None)
 
 
 def acquire_lock(state_dir: Path):

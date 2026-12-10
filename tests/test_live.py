@@ -764,3 +764,35 @@ def test_persisting_halt_condition_does_not_storm_alerts(tmp_path):
     r.check_reconciliation({"BTC/USD": 1.0}, {"BTC/USD": 2.0})   # a new kind of problem: at once
     assert len(sent) == 3 and "state mismatch" in sent[2]
     assert "drawdown" in r.halt_file.read_text()                  # first reason stays on file
+
+
+def test_halts_are_logged_and_clearance_recorded(tmp_path):
+    from bot.runner import _halt_logger, record_halt_clearance
+    store, sent = Store(tmp_path / "b.sqlite"), []
+    r = RiskManager(tmp_path / "b.HALT", alert=_halt_logger(store, lambda lvl, m: sent.append(m)))
+    r.check_clock_skew(99.0)
+    evs = [dict(e) for e in store.con.execute("SELECT level, message FROM events")]
+    assert evs == [{"level": "critical", "message": sent[0]}] and sent[0].startswith("HALT: clock skew")
+    record_halt_clearance(store, r)                 # still halted: nothing to record
+    r.halt_file.unlink()                            # human clears it, restarts
+    record_halt_clearance(store, RiskManager(tmp_path / "b.HALT"))
+    last = store.con.execute("SELECT message FROM events ORDER BY rowid DESC LIMIT 1").fetchone()[0]
+    assert last.startswith("halt cleared by operator") and "clock skew" in last
+    record_halt_clearance(store, RiskManager(tmp_path / "b.HALT"))   # only once
+    assert store.con.execute("SELECT COUNT(*) FROM events").fetchone()[0] == 2
+
+
+def test_preflight_clean_weeks_restart_after_last_problem(tmp_path):
+    from scripts.preflight import check_paper_weeks
+    st = Store(tmp_path / "state/daily.sqlite")
+    for d in (1, 40):
+        st.con.execute("INSERT INTO equity VALUES (?,?,?,?)", (f"2026-0{1 if d == 1 else 2}-{d if d == 1 else 9:02d}T00:05:00+00:00", 1.0, 1.0, "{}"))
+    st.con.commit()
+    assert check_paper_weeks(root=tmp_path)[0] == "PASS"                  # 39 days, no problems
+    st.con.execute("INSERT INTO events VALUES ('2026-01-20T00:00:00+00:00', 'critical', 'HALT: x')")
+    st.con.commit()
+    status, msg = check_paper_weeks(root=tmp_path)
+    assert status == "TODO" and "20 clean since the last problem" in msg   # 01-20 -> 02-09
+    st.con.execute("UPDATE events SET ts = '2026-01-05T00:00:00+00:00'")
+    st.con.commit()
+    assert check_paper_weeks(root=tmp_path)[0] == "PASS"                  # 35 clean days since
