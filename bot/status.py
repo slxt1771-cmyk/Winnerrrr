@@ -52,7 +52,7 @@ def main() -> None:
         print(f"   HALTED: {halt.read_text().splitlines()[0]}" if halt.exists() else "   running (not halted)")
         sig = s.get("signals_at") or {}
         print(f"   last bar: {s.get('last_bar')}   targets: {sig.get('weights')}")
-        print(f"   positions: {s.get('ledger')}   pending: {s.get('pending')}")
+        print(f"   positions (expected): {s.expected_positions()}   pending: {s.get('pending')}")
         for line in distance_lines(s.get("submodels") or {}, sig.get("close") or {}):
             print("   " + line)
         row = s.con.execute("SELECT ts, equity, cash FROM equity ORDER BY rowid DESC LIMIT 1").fetchone()
