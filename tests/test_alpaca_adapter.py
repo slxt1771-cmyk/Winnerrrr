@@ -127,7 +127,12 @@ def test_phase0_check_pass_and_slashless_symbols(broker):
     from scripts.check_alpaca import run_checks
     out = run_checks(_check_broker(broker, positions=False))
     assert out["verdict"] == "PASS" and out["problems"] == [] and out["warnings"] == []
-    assert broker.trading.asset_calls == ["BTCUSD", "ETHUSD", "SOLUSD"]   # never "BTC/USD" in a URL
+    broker.trading.account.equity = "100000"                      # Alpaca's default paper balance
+    broker.trading.asset_calls.clear()
+    out = run_checks(_check_broker(broker, positions=False))
+    assert out["verdict"] == "PASS" and any("Reset the paper account" in w for w in out["warnings"])
+    broker.trading.account.equity = "1000.5"
+    assert broker.trading.asset_calls[:3] == ["BTCUSD", "ETHUSD", "SOLUSD"]   # never "BTC/USD" in a URL
 
 
 def test_phase0_check_reports_instead_of_crashing(broker):

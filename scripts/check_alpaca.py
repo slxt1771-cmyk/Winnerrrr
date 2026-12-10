@@ -18,6 +18,7 @@ from pathlib import Path
 from bot.envfile import load_env
 
 REQUIRED = ("BTC/USD", "ETH/USD")   # live universe; SOL is paper-only shadow (sim book)
+PLANNED_MAX_CAPITAL = 2000.0         # CLAUDE.md: live starts at $500-$2,000
 
 
 def run_checks(b, test_order: bool = False, sleep=time.sleep) -> dict:
@@ -31,6 +32,15 @@ def run_checks(b, test_order: bool = False, sleep=time.sleep) -> dict:
                       "equity": getattr(acct, "equity", None), "cash": getattr(acct, "cash", None),
                       "currency": getattr(acct, "currency", None)}
     out["crypto_enabled"] = b.get_account().crypto_enabled
+    try:
+        eq = float(getattr(acct, "equity", 0) or 0)
+        if eq > 5 * PLANNED_MAX_CAPITAL:
+            out["warnings"].append(
+                f"paper equity ${eq:,.0f} is far above the planned live capital: orders would be ~{eq / 1000:.0f}x "
+                "the live size, hiding minimum-order skips and small-order fills. Reset the paper account "
+                "to ~$1,000 in the Alpaca dashboard before the paper book starts")
+    except (TypeError, ValueError):
+        pass
     if not out["crypto_enabled"]:
         out["problems"].append("crypto trading is not ACTIVE for this account")
     out["assets"] = {}
