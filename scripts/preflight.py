@@ -111,6 +111,15 @@ def check_holdout() -> tuple[str, str]:
         ("TODO", "holdout still locked: open once, after measured spreads/fees are in (A4)")
 
 
+def check_drill(root: Path = ROOT) -> tuple[str, str]:
+    p = root / "research/output/paper_drill.json"
+    if not p.exists():
+        return "TODO", "paper drill not run: python -m scripts.paper_drill (exercises the real order path once)"
+    d = json.loads(p.read_text())
+    return ("PASS", "paper drill passed") if d.get("verdict") == "PASS" \
+        else ("FAIL", "paper drill: " + "; ".join(d.get("problems", [])[:2]))
+
+
 def check_paper_weeks(need_days: float = 28.0, root: Path = ROOT) -> tuple[str, str]:
     db = root / "state/daily.sqlite"
     if not db.exists():
@@ -142,7 +151,7 @@ def main() -> None:
         "Phase 1 (data + spreads)": [check_data(), check_spreads()],
         "Phase 2 (validation)": [("PASS", "A1–A3 pass (research/validation_report.md)"), check_measured_cost(),
                                  check_holdout()],
-        "Phase 3 (paper)": [check_paper_weeks()],
+        "Phase 3 (paper)": [check_drill(), check_paper_weeks()],
         "Before Phase 4 (live)": check_decisions(),
     }
     worst = "PASS"

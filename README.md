@@ -18,6 +18,7 @@ Outputs go to `research/output/`.
 ```bash
 python -m bot.runner --dry-run --once     # whole pipeline on live data, simulated brokers, no keys
 python -m scripts.check_alpaca            # Phase 0 exit check (needs paper keys in .env)
+python -m scripts.paper_drill             # one ~$15 paper round trip through the real order path (runner stopped)
 python -m bot.runner                      # paper books from config/settings.yaml, forever
 python -m bot.data.spread_logger          # run continuously (7+ days needed)
 python -m reports.make_report --book daily

@@ -10,7 +10,7 @@ Manual steps:
 4. `cp .env.example .env`, then fill in the **paper** keys. Optionally add `ALERT_NTFY_TOPIC` (install the ntfy app and subscribe to the same topic), `HEARTBEAT_URL` (a healthchecks.io check with a 15-minute grace period, for the trading runner) and `SPREADS_HEARTBEAT_URL` (a *second, separate* check for the spread logger; never reuse the runner's, or a live logger hides a dead runner).
 5. `.venv/bin/python -m pytest -q`: everything must pass.
 6. `.venv/bin/python -m scripts.fetch_data`: downloads ~11 years of hourly history (~20 min).
-7. `.venv/bin/python -m scripts.check_alpaca`: the Phase 0 exit check. Paste its output into DECISIONS.md.
+7. `.venv/bin/python -m scripts.check_alpaca`: the Phase 0 exit check. Paste its output into DECISIONS.md. Then `.venv/bin/python -m scripts.paper_drill`: one ~$15 BTC round trip on paper through the real order path (the strategy may not trade for weeks, so this is the only guaranteed exercise of it before Phase 4). Run it with the runner stopped.
 8. Install the services (see the header of `deploy/trendbot-runner.service`). **Start the spread logger first.** The runner can start once you've confirmed the Phase 0 check passed.
 9. Weekly: automatic via `trendbot-report.timer` (Monday 14:17 UTC; the daily book report is pushed to your phone if `ALERT_NTFY_TOPIC` is set). Manual: `.venv/bin/python -m reports.make_report --book daily` and `python -m reports.spread_heatmap`.
 
