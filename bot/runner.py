@@ -137,13 +137,7 @@ def run_cycle(book: Book, now: datetime, data_fn: Callable[[list[str]], dict],
 
     # 4. equity kill switches
     acct = book.broker.get_account()
-    peak = max(st.get("peak_equity", acct.equity), acct.equity)
-    day = now.strftime("%Y-%m-%d")
-    if st.get("sod_date") != day:
-        st.set("sod_date", day)
-        st.set("sod_equity", acct.equity)
-    st.set("peak_equity", peak)
-    risk.check_equity(acct.equity, peak, st.get("sod_equity", acct.equity))
+    equity_checks(book, acct.equity, now)
 
     # 5. signals
     sig = compute_targets(bars, book.assets, book.alloc, book.variant, exp)
@@ -198,16 +192,21 @@ def run_cycle(book: Book, now: datetime, data_fn: Callable[[list[str]], dict],
     return status
 
 
-def watchdog(book: Book, now: datetime) -> None:
-    """Between cycles: intraday equity kill switches."""
-    acct = book.broker.get_account()
-    peak = max(book.store.get("peak_equity", acct.equity), acct.equity)
+def equity_checks(book: Book, equity: float, now: datetime) -> bool:
+    """Drawdown-from-peak and daily-loss kill switches. Peak and start-of-UTC-day equity are
+    persisted in the store, so a restart cannot reset (and thereby loosen) either baseline."""
+    peak = max(book.store.get("peak_equity", equity), equity)
     book.store.set("peak_equity", peak)
     day = now.strftime("%Y-%m-%d")
     if book.store.get("sod_date") != day:
         book.store.set("sod_date", day)
-        book.store.set("sod_equity", acct.equity)
-    book.risk.check_equity(acct.equity, peak, book.store.get("sod_equity", acct.equity))
+        book.store.set("sod_equity", equity)
+    return book.risk.check_equity(equity, peak, book.store.get("sod_equity", equity))
+
+
+def watchdog(book: Book, now: datetime) -> None:
+    """Between cycles: intraday equity kill switches."""
+    equity_checks(book, book.broker.get_account().equity, now)
 
 
 # --------------------------------------------------------------------------- wiring
