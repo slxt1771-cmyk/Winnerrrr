@@ -73,7 +73,7 @@ Details follow, in the order they were produced.
 4. **PBO near 0.5 is uninformative here, not alarming.** All 15 robustness configurations have Sharpe between 1.47 and 1.55. When configurations are near-identical, which one is "best" in-sample is a coin flip, so PBO sits at ~0.5. That is evidence of *insensitivity* to parameters, which is good. PBO becomes meaningful on a grid with real dispersion, such as the proposed large sweep.
 5. **The 25% kill switch sits right at the bootstrap 95th-percentile drawdown.** Over a 7–8-year life there is roughly a 1-in-25 chance it trips in normal operation. Over 6 months the 95th-percentile drawdown is about 12%, so the kill switch is very unlikely to trip during the live test.
 6. **The 5% daily-loss switch is not a nuisance after all.** It tripped once in 7.6 years. My earlier worry (DECISIONS.md D-001) assumed full exposure. Actual average exposure is about 15%, so a crash day costs much less.
-7. **Not yet modelled:** the minimum order size (placeholder $1) and the real spread. At $500–$2,000 of equity with 15% average exposure, the average BTC position is about $40–$150. Small rebalance orders could sit near Alpaca's minimum.
+7. **Not yet modelled:** the minimum order size (placeholder $1) and the real spread. At $500–$2,000 of equity with 15% average exposure, the average BTC position is about $40–$150. Small rebalance orders could sit near Alpaca's minimum (quantified in the order-size addendum below).
 
 ## Next steps
 1. Spread logger for ≥ 7 days, then re-run with the measured half-spread (mechanical, prereg §5).
@@ -260,3 +260,14 @@ Gross P&L attribution by asset × lookback (`research/attribution.py`), evaluati
 - **No single lookback carries the strategy.** All 14 asset × lookback slices are profitable on their own (slice Sharpe 0.80–1.56). The ensemble isn't hiding one lucky parameter behind six passengers.
 - BTC contributes 56% and ETH 44%. ETH's long lookbacks are the weakest slices (Sharpe 0.8–1.0) but still positive.
 - Live use: if live results ever diverge from the backtest, compare this attribution on live fills first. A divergence concentrated in one lookback points to an implementation problem, not a market regime change.
+
+## Addendum: order sizes vs exchange minimums (2026-12-10, `research/min_order.py`)
+Descriptive; no rule change, not counted in N. Each pre-holdout v1.0 fill (523 orders) is measured as a fraction of equity at the time and scaled to a live account. The median order is **2.6% of equity** (p10 1.1%, p90 5.8%).
+
+| Account | Median order | Orders < $5 | Orders < $10 | Orders < $25 | Notional < $10 |
+|---|---|---|---|---|---|
+| $500 | $13 | 9% | 36% | 85% | 15% |
+| $1,000 | $26 | 3% | 9% | 48% | 2% |
+| $2,000 | $52 | 2% | 3% | 12% | 0.2% |
+
+Most orders are small drift and partial (one-of-seven sub-model) rebalances, so the share of *notional* affected is far lower than the share of orders. What it means depends on Alpaca's real minimum, which the Phase 0 check prints (`min_order_usd_at_mid`). Near $1, it is irrelevant at any of these sizes. Near $10, a $500 account would skip over a third of its orders and track the backtest loosely. In that case start at $1,000 rather than move any rule. Skipped orders are logged, and drift catches up at the next bar that crosses the threshold.
