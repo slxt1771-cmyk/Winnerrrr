@@ -27,6 +27,7 @@ MAX_SIZE_RATIO = 1.10
 MAX_PRICE_DEVIATION = 0.01
 RECON_REL_TOL = 0.003        # covers Alpaca's fee-in-coin (<= 0.25%) + rounding
 HALT_ALLOWS_EXITS = True     # D-001
+MAX_CLOCK_SKEW_S = 30.0      # D-019: local clock vs exchange server time
 
 
 @dataclass(frozen=True)
@@ -83,6 +84,14 @@ class RiskManager:
         self._rej_file.write_text("\n".join(t.isoformat() for t in self._rejections))
         if len(self._rejections) >= REJECTIONS_LIMIT:
             self.halt(f"{len(self._rejections)} order rejections within 10 minutes (last: {detail})")
+            return True
+        return False
+
+    def check_clock_skew(self, skew_s: float) -> bool:
+        """Bar completeness, quote freshness and the daily-loss day boundary all trust the local
+        clock. If it is off, none of them can be trusted, so halt (D-019)."""
+        if abs(skew_s) > MAX_CLOCK_SKEW_S:
+            self.halt(f"clock skew {skew_s:+.0f}s vs exchange server time (limit {MAX_CLOCK_SKEW_S:.0f}s)")
             return True
         return False
 

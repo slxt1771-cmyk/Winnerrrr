@@ -74,3 +74,9 @@ PREREGISTRATION §5 replaces the provisional 0.10% half-spread "mechanically" on
 - **Statistic:** median `spread_bps` over all snapshots ÷ 2.
 - **Portfolio cost:** the engine uses one per-side cost, so it takes the **larger** of BTC/USD and ETH/USD (conservative).
 - Implemented in `research/measured_cost.py` (refuses to write anything until eligible); tested in `tests/test_measured_cost.py`.
+
+## D-019 (2026-12-10): Halt on clock skew > 30 s (new kill switch, conservative)
+Not in CLAUDE.md §5, added because three existing safeguards silently depend on the local clock: "only fully closed hours" when caching candles, the 5-minute stale-quote check, and the UTC day boundary of the daily-loss switch. A clock running ahead would cache a still-forming candle as final (never corrected later) and compute signals on a partial bar.
+- At startup (before any bar is fetched) and every 10 minutes, the runner compares local time with Coinbase's public `/time` (latency-corrected). If |skew| > 30 s, **every book halts** (`MAX_CLOCK_SKEW_S`, hard-coded in `risk/manager.py`).
+- If the time server can't be reached, that's only a warning: network trouble is already caught by the missing-bar and stale-quote checks.
+- Measured skew in this container: 0.2 s. Runbook: check `timedatectl` / NTP, then clear the halt as usual.

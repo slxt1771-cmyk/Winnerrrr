@@ -20,6 +20,19 @@ def refresh_bars(symbols: list[str], data_dir: Path | str = "data", now: pd.Time
     return out
 
 
+def clock_skew_seconds(timeout: float = 10.0) -> float:
+    """Exchange server time minus local time, in seconds, using Coinbase's public /time endpoint.
+    The local reading is taken at the middle of the request to cancel out network latency."""
+    import time
+
+    import requests
+    t0 = time.time()
+    r = requests.get("https://api.exchange.coinbase.com/time", timeout=timeout)
+    t1 = time.time()
+    r.raise_for_status()
+    return float(r.json()["epoch"]) - (t0 + t1) / 2
+
+
 def keyless_quote(symbol: str):
     """Latest Alpaca quote via the public market-data endpoint (no API key), for dry runs and
     simulated books when no keys are configured."""

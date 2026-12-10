@@ -21,6 +21,7 @@ A halt never clears itself. While halted the bot still lets trend exits (sells) 
 | `3 order rejections` | 3 rejections in 10 minutes | `events` in the book DB holds the broker's messages. Usual causes: buying power, minimum order size, symbol status, an API key problem. |
 | `stale data` | No fresh quote for > 5 minutes at order time | Alpaca data status, network, the machine's clock (`timedatectl`). |
 | `missing expected bar` | The expected bar wasn't available after 10 retries | Coinbase API status; whether `data/coinbase_*_1h.csv.gz` is still updating. |
+| `clock skew` | The machine's clock is > 30 s off exchange time (D-019) | `timedatectl status`; enable NTP (`sudo timedatectl set-ntp true`). Clear only once the skew is gone. |
 | `state mismatch` | The bot's ledger disagrees with Alpaca's positions | **Never clear this blind.** Did you trade manually in the account? Did an order fill after a crash? Compare the Alpaca positions page with `ledger` in `bot.status`. |
 
 To clear: fix the cause, then `rm state/<book>.HALT` (and `state/<book>.HALT.rejections` for a rejection halt), then `sudo systemctl restart trendbot-runner`. Every halt and every clearance belongs in your own notes. They are part of the track record.

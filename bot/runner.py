@@ -215,6 +215,19 @@ def equity_checks(book: Book, equity: float, now: datetime) -> bool:
     return book.risk.check_equity(equity, peak, book.store.get("sod_equity", equity))
 
 
+def clock_check(books: list[Book], skew_fn: Callable[[], float]) -> float | None:
+    """Halt every book if the local clock is off (D-019). An unreachable time server only warns:
+    network trouble is caught by the missing-bar and stale-quote checks instead."""
+    try:
+        skew = skew_fn()
+    except Exception as e:
+        log.warning("clock check skipped: %r", e)
+        return None
+    for b in books:
+        b.risk.check_clock_skew(skew)
+    return skew
+
+
 def watchdog(book: Book, now: datetime) -> None:
     """Between cycles: intraday equity kill switches."""
     equity_checks(book, book.broker.get_account().equity, now)
@@ -269,7 +282,7 @@ def acquire_lock(state_dir: Path):
 
 def main() -> None:
     from bot.broker.sim import SimBroker
-    from bot.data.live import refresh_bars
+    from bot.data.live import clock_skew_seconds, refresh_bars
     ap = argparse.ArgumentParser()
     ap.add_argument("--config", default="config/settings.yaml")
     ap.add_argument("--once", action="store_true")
@@ -281,6 +294,7 @@ def main() -> None:
     state_dir = Path(cfg["paths"]["state_dir"]) / ("dryrun" if args.dry_run else "")
     _lock = acquire_lock(state_dir)  # noqa: F841 - held until the process exits
     books = build_books(cfg, state_dir, dry_run=args.dry_run)
+    clock_check(books, clock_skew_seconds)   # before any bar is fetched or cached
     last_watch = datetime.min.replace(tzinfo=timezone.utc)
     retry_after: dict[str, datetime] = {}   # per-book backoff after a failed cycle
     fails: dict[str, int] = {}
@@ -307,6 +321,7 @@ def main() -> None:
             if isinstance(b.broker, SimBroker):
                 b.store.set("sim_account", b.broker.snapshot())
         if now - last_watch >= timedelta(minutes=10):
+            clock_check(books, clock_skew_seconds)
             for b in books:
                 try:
                     watchdog(b, now)

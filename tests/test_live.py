@@ -497,3 +497,17 @@ def test_second_runner_refuses_to_start(tmp_path):
         acquire_lock(tmp_path)
     first.close()                       # process exit / crash releases it
     acquire_lock(tmp_path).close()
+
+
+def test_clock_skew_halts_all_books_but_unreachable_server_does_not(tmp_path):
+    from bot.runner import clock_check
+    clock = Clock(datetime(2026, 1, 1, tzinfo=UTC))
+    books = [type("B", (), {"risk": RiskManager(tmp_path / f"{n}.HALT", clock=clock)})() for n in ("a", "b")]
+
+    def down():
+        raise OSError("no network")
+    assert clock_check(books, down) is None and not any(b.risk.halted for b in books)
+    assert clock_check(books, lambda: 12.0) == 12.0 and not any(b.risk.halted for b in books)
+    clock_check(books, lambda: -45.0)
+    assert all(b.risk.halted for b in books)
+    assert "clock skew -45s" in (tmp_path / "a.HALT").read_text()
