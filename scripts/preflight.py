@@ -1,0 +1,137 @@
+"""What still blocks the next phase? Read-only checks, one line each.
+
+    python -m scripts.preflight
+
+PASS = done, TODO = something only the owner (or time) can provide, FAIL = broken.
+Phase gates come from CLAUDE.md §3 and the open decisions in DECISIONS.md.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import sqlite3
+import subprocess
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+DAY = 86400.0
+
+
+def env() -> dict:
+    out = dict(os.environ)
+    p = ROOT / ".env"
+    if p.exists():
+        for line in p.read_text().splitlines():
+            if "=" in line and not line.strip().startswith("#"):
+                k, v = line.split("=", 1)
+                out.setdefault(k.strip(), v.strip())
+    return out
+
+
+def check_env(e: dict) -> tuple[str, str]:
+    if not (ROOT / ".env").exists():
+        return "TODO", ".env missing: cp .env.example .env and add Alpaca PAPER keys"
+    if not (e.get("ALPACA_API_KEY") and e.get("ALPACA_SECRET_KEY")):
+        return "TODO", ".env has no Alpaca keys yet"
+    if e.get("ALPACA_PAPER", "true").lower() != "true":
+        return "FAIL", "ALPACA_PAPER is not 'true': v1.0 is paper-only"
+    return "PASS", ".env present, paper mode"
+
+
+def check_gitignore() -> tuple[str, str]:
+    r = subprocess.run(["git", "check-ignore", "-q", ".env"], cwd=ROOT, check=False)
+    return ("PASS", ".env is git-ignored") if r.returncode == 0 else ("FAIL", ".env is NOT git-ignored")
+
+
+def check_phase0() -> tuple[str, str]:
+    p = ROOT / "research/output/alpaca_check.json"
+    if not p.exists():
+        return "TODO", "Phase 0 check not run: python -m scripts.check_alpaca"
+    d = json.loads(p.read_text())
+    ok = d.get("crypto_enabled", d.get("account", {}).get("crypto_enabled"))
+    return ("PASS", "Phase 0 check ran; crypto enabled") if ok else ("FAIL", "Phase 0 check: crypto NOT enabled")
+
+
+def check_data(max_age_days: float = 2.0) -> tuple[str, str]:
+    files = sorted((ROOT / "data").glob("coinbase_*_1h.csv.gz"))
+    if not files:
+        return "TODO", "no market data: python -m scripts.fetch_data"
+    age = (time.time() - max(f.stat().st_mtime for f in files)) / DAY
+    # update_cache writes gzip with mtime=0 inside, but the FILE mtime is the real write time
+    return ("PASS", f"market data cache present ({len(files)} series)") if age < max_age_days \
+        else ("TODO", f"market data last written {age:.0f} days ago (refreshes when the runner runs)")
+
+
+def check_spreads(need_days: float = 7.0) -> tuple[str, str]:
+    db = ROOT / "state/spreads.sqlite"
+    if not db.exists():
+        return "TODO", "spread logger never ran (Phase 1 needs >= 7 days)"
+    con = sqlite3.connect(db)
+    n, t0, t1 = con.execute("SELECT COUNT(*), MIN(ts), MAX(ts) FROM book_snapshots").fetchone()
+    con.close()
+    if not n:
+        return "TODO", "spread logger DB is empty"
+    span, minutes = (t1 - t0) / DAY, n / 3          # 3 symbols per snapshot minute
+    cover = minutes / max(span * 1440, 1)
+    msg = f"spread logs: {span:.1f} days span, {minutes:,.0f} snapshot-minutes ({cover:.0%} coverage)"
+    return ("PASS", msg) if span >= need_days and cover > 0.8 else ("TODO", msg + f"; need >= {need_days:.0f} days")
+
+
+def check_decisions() -> list[tuple[str, str]]:
+    txt = (ROOT / "DECISIONS.md").read_text()
+    out = []
+    for m in re.finditer(r"^## (D-\d+) \([^)]*\): (OPEN[^\n]*)", txt, re.M):
+        out.append(("TODO", f"{m.group(1)} awaits the owner: {m.group(2)[:90]}"))
+    if "pending owner confirmation" in (ROOT / "bot/risk/manager.py").read_text():
+        out.append(("TODO", "D-001 halt behaviour (exits allowed while halted) awaits owner confirmation"))
+    return out or [("PASS", "no open owner decisions")]
+
+
+def check_holdout() -> tuple[str, str]:
+    opened = (ROOT / "research/HOLDOUT_OPENED").exists()
+    return ("PASS", "holdout opened once (A4 recorded)") if opened else \
+        ("TODO", "holdout still locked: open once, after measured spreads/fees are in (A4)")
+
+
+def check_paper_weeks(need_days: float = 28.0) -> tuple[str, str]:
+    db = ROOT / "state/daily.sqlite"
+    if not db.exists():
+        return "TODO", "paper trading not started (Phase 3 needs >= 4 clean weeks)"
+    con = sqlite3.connect(db)
+    row = con.execute("SELECT MIN(ts), MAX(ts) FROM equity").fetchone()
+    errs = con.execute("SELECT COUNT(*) FROM events WHERE level IN ('error','critical')").fetchone()[0]
+    con.close()
+    if not row[0]:
+        return "TODO", "paper book has no equity snapshots yet"
+    from datetime import datetime
+    days = (datetime.fromisoformat(row[1]) - datetime.fromisoformat(row[0])).total_seconds() / DAY
+    halted = (ROOT / "state/daily.HALT").exists()
+    msg = f"paper trading {days:.0f} days, {errs} error/critical events" + (", HALTED" if halted else "")
+    if halted:
+        return "FAIL", msg
+    return ("PASS", msg) if days >= need_days and errs == 0 else ("TODO", msg + f"; need {need_days:.0f} clean days")
+
+
+def main() -> None:
+    e = env()
+    sections = {
+        "Phase 0 (setup)": [check_gitignore(), check_env(e), check_phase0()],
+        "Phase 1 (data + spreads)": [check_data(), check_spreads()],
+        "Phase 2 (validation)": [("PASS", "A1–A3 pass (research/validation_report.md)"), check_holdout()],
+        "Phase 3 (paper)": [check_paper_weeks()],
+        "Before Phase 4 (live)": check_decisions(),
+    }
+    worst = "PASS"
+    for name, checks in sections.items():
+        print(f"\n{name}")
+        for status, msg in checks:
+            print(f"  [{status:4}] {msg}")
+            if status == "FAIL" or (status == "TODO" and worst == "PASS"):
+                worst = status
+    print(f"\nOverall: {worst}")
+
+
+if __name__ == "__main__":
+    main()

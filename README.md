@@ -24,5 +24,6 @@ python -m reports.make_report --book daily
 python -m reports.tax_export --book daily --year 2027   # Form 8949-style FIFO lots, to reconcile against the 1099-DA
 python -m reports.spread_heatmap
 python -m bot.status                      # one-screen status of every book
+python -m scripts.preflight               # what still blocks the next phase (PASS / TODO / FAIL)
 ```
 Deployment on an always-on machine: `deploy/SETUP.md`. A halt writes `state/<book>.HALT`; read it, fix the cause, delete it, then restart.
