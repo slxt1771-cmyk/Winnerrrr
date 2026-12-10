@@ -118,3 +118,16 @@ Neither change relaxes a check: every position is still reconciled, at the first
 ## D-027 (2026-12-10): Each new BTC/ETH bar is cross-checked against Alpaca's own bar
 - D-026 only catches bad prints above 25%. A smaller fake print (say +15%) would still trade, and it would sit in the Donchian channels for up to 360 days, blocking entries and moving stops. A quote taken minutes after the close is too timing-sensitive for a tight check, but Alpaca's own 1h bars are not: D-009 measured BTC/ETH daily closes at a median 1.4–1.8 bps apart, p99 < 14 bps, worst day 1.7%.
 - Rule: before signals, the close of the new bar's final hour must be within **3%** of Alpaca's 1h bar for the same hour (keyless data API), else halt. Measured on the cached history (Coinbase vs Alpaca hourly, 2021+): at daily closes it never fires (max 1.70% BTC, 1.74% ETH). At 4h closes it would have fired once in ~13,000 BTC bars (3.7%, 2023-02-06 07:00), i.e. about one false halt per 6 years in the shadow 4h book. That is accepted: a halt is fail-safe and the alternative (5%) would let larger bad prints through. If Alpaca has no bar for that hour, or its data API fails, the check is skipped with a warning (D-026 still applies), so a second-source outage cannot stop the bot. SOL is excluded: its Alpaca bars are unreliable (D-009).
+
+## D-028 (2026-12-10): Paper trading started before Phase 1/2 formally close; temporary cloud host
+Owner chose to start Phase 3 paper trading now, in parallel with the 7-day spread log and before the
+holdout (A4) is opened. Conservative reading: the **4-week Phase 3 clock does not start until Phase 2
+passes**; days before that are a shakedown, not part of the clean-weeks count. Paper only, no money at risk.
+Host for the first night is the ephemeral cloud container: `scripts/cloud_watchdog.sh` runs hourly
+(restarts the runner/logger, gzipped SQLite snapshots pushed to git, so ≤ ~1 h of data at risk). If the
+container is rebuilt, `.env` is lost (never committed) and the Alpaca book stops until keys are re-entered;
+the sim books continue. Moves to a VPS with `deploy/install.sh` next; the watchdog is then deleted.
+Verified on 2026-12-10 (resolves parts of D-006): crypto enabled for the account; minimum order ≈ $1
+for BTC/ETH/SOL (not the $10 floor assumed in research/min_order.py's worst case); paper drill round
+trip PASS, both legs maker, fee estimate 0.15% of notional in the received asset. Venue fee (CFEE)
+records had not posted at drill time, so the fee rate is still not venue-confirmed.

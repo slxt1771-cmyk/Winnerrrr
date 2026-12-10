@@ -1,0 +1,51 @@
+{
+  "symbol": "BTC/USD",
+  "usd": 15.0,
+  "start_mid": 48735.645000000004,
+  "buy": {
+    "side": "buy",
+    "requested_qty": 0.00030778200000000004,
+    "filled_qty": 0.000307782,
+    "net_coin_change": 0.000307320327,
+    "notional": 14.9988016458,
+    "status": "done",
+    "note": ""
+  },
+  "held_after_buy": 0.00030732,
+  "expected_after_buy": 0.00030732032699999997,
+  "sell": {
+    "side": "sell",
+    "requested_qty": 0.00030732000000000003,
+    "filled_qty": 0.00030732,
+    "net_coin_change": -0.00030732,
+    "notional": 14.991604336799998,
+    "status": "done",
+    "note": ""
+  },
+  "final_position": 0.0,
+  "fills": [
+    {
+      "side": "buy",
+      "qty": 0.000307782,
+      "fill_price": 48731.9,
+      "fee_est": 4.61673e-07,
+      "fee_asset": "BTC",
+      "liquidity": "maker",
+      "requotes": 0,
+      "spread_bps": 1.5368628033953304
+    },
+    {
+      "side": "sell",
+      "qty": 0.00030732,
+      "fill_price": 48781.74,
+      "fee_est": 0.022487406505199998,
+      "fee_asset": "USD",
+      "liquidity": "maker",
+      "requotes": 0,
+      "spread_bps": 2.4007765312713705
+    }
+  ],
+  "venue_fee_records": [],
+  "problems": [],
+  "verdict": "PASS"
+}
