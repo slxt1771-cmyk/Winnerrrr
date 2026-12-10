@@ -18,13 +18,19 @@ class SimBroker(Broker):
     name = "sim"
 
     def __init__(self, cash: float, quote_fn: Callable[[str], Quote], fill_limits: bool = False,
-                 rules: AssetRules | None = None, reject_all: bool = False):
+                 rules: AssetRules | None = None, reject_all: bool = False,
+                 cancel_lag: int = 0, fill_during_cancel: bool = False):
         self.cash = cash
         self.positions: dict[str, float] = {}
         self.quote_fn = quote_fn
         self.fill_limits = fill_limits
         self.rules = rules or AssetRules(min_order_size=1e-6, min_trade_increment=1e-9, price_increment=0.01)
         self.reject_all = reject_all
+        # Alpaca cancels are asynchronous: with cancel_lag > 0 a cancel leaves the order in
+        # "pending_cancel" for that many get_order calls; fill_during_cancel makes it FILL then
+        # (the race that can over-trade if the executor treats pending_cancel as final).
+        self.cancel_lag = cancel_lag
+        self.fill_during_cancel = fill_during_cancel
         self.orders: dict[str, dict] = {}
         self._ids = itertools.count(1)
 
@@ -76,12 +82,22 @@ class SimBroker(Broker):
 
     def get_order(self, order_id: str) -> OrderStatus:
         o = self.orders[order_id]
+        if o["status"] == "pending_cancel":
+            o["lag"] -= 1
+            if o["lag"] <= 0:
+                if self.fill_during_cancel:
+                    self._fill(order_id, o["price"], self.maker_fee)
+                else:
+                    o["status"] = "canceled"
         return OrderStatus(order_id, o["status"], o["filled_qty"], o["filled_avg_price"])
 
     def cancel(self, order_id: str) -> None:
         o = self.orders[order_id]
         if o["status"] == "new":
-            o["status"] = "canceled"
+            if self.cancel_lag > 0:
+                o.update(status="pending_cancel", lag=self.cancel_lag)
+            else:
+                o["status"] = "canceled"
 
     def find_order_by_client_id(self, client_id: str) -> OrderStatus | None:
         for oid, o in self.orders.items():

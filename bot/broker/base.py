@@ -46,6 +46,15 @@ class OrderStatus:
     def is_open(self) -> bool:
         return self.status in ("new", "accepted", "pending_new", "partially_filled")
 
+    @property
+    def is_terminal(self) -> bool:
+        """No further fills can happen. Anything else (incl. Alpaca's asynchronous
+        "pending_cancel") may still fill, so its quantity is not final."""
+        return self.status in TERMINAL_STATUSES
+
+
+TERMINAL_STATUSES = frozenset({"filled", "canceled", "expired", "rejected", "done_for_day", "replaced"})
+
 
 class OrderRejected(Exception):
     """The venue refused an order (counts toward the rejection-loop kill switch)."""

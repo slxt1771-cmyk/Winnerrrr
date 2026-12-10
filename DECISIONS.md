@@ -52,3 +52,10 @@ A daily candle can arrive a few seconds late. The runner retries for 10 minutes 
 
 ## D-015 (2026-12-10): Actual fees synced from Alpaca's CFEE activities, stored raw
 Fill logs carry an *estimated* fee (rate × quantity). Each cycle also stores Alpaca's own crypto fee records (`/v2/account/activities/CFEE`) raw in `fee_activities`. Failure criterion #3 (cost per round trip ≤ 2× the assumption) should use these. Their field mapping is unverified until real paper data exists, so the weekly report does not parse them yet.
+
+## D-016 — Orders are only booked once their status is final (2026-12-10)
+Alpaca cancels are asynchronous: right after `cancel()` an order can read `pending_cancel` and still fill. The executor used to treat that as finished and re-quote / market-order the "remainder" on top of it. In a simulated race this produced 16 orders for one rebalance. Now:
+- After a cancel or market order the executor polls (≤30 s) for a terminal status (`filled`, `canceled`, `expired`, `rejected`, `done_for_day`, `replaced`).
+- If none arrives it places nothing more that cycle, leaves the order `submitted` in the store and raises an error event.
+- Crash recovery refuses to book a non-final order (it raises; the runner backs off and retries), so a fill is never counted twice or missed.
+- Related: `find_order_by_client_id` returns "not found" only on HTTP 404; other errors propagate. Conservative choice: a stuck cancel costs one missed rebalance, never an over-trade.

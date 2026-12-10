@@ -19,6 +19,7 @@ from bot.state.store import Store
 REQUOTE_EVERY = timedelta(minutes=2)
 MAX_PASSIVE = timedelta(minutes=30)
 POLL = timedelta(seconds=10)
+SETTLE_POLLS = 30   # after a cancel / market order: up to 30 x 1s waiting for a final status
 
 
 @dataclass
@@ -78,6 +79,23 @@ class Executor:
                                fee_est=fee, fee_asset=fee_asset, liquidity=liquidity, spread_bps=spread_bps,
                                requotes=requotes, client_id=client_id, broker_id=st.order_id)
 
+    def _settle(self, oid: str) -> OrderStatus:
+        """Poll until the order can no longer fill (Alpaca cancels are asynchronous)."""
+        st = self.b.get_order(oid)
+        for _ in range(SETTLE_POLLS):
+            if st.is_terminal:
+                break
+            self.sleep(1)
+            st = self.b.get_order(oid)
+        return st
+
+    def _unsettled(self, res: ExecResult, symbol: str, cycle: str, cid: str, st: OrderStatus) -> ExecResult:
+        """An order whose final quantity is unknown: place NOTHING more this cycle. The order stays
+        'submitted' in the store, so recovery at the start of the next cycle settles and books it."""
+        res.status, res.note = "blocked", f"order {st.order_id} not final ({st.status}); left for recovery"
+        self.store.event("error", f"{cycle} {symbol} {res.note} [{cid}]")
+        return res
+
     def rebalance(self, symbol: str, delta_qty: float, intended_price: float, cycle: str,
                   post_trade_weights: dict[str, float], held_qty: float = 0.0) -> ExecResult:
         """Trade `delta_qty` coins (+ buy / - sell). Sells never exceed `held_qty`."""
@@ -130,8 +148,10 @@ class Executor:
                 st = self.b.get_order(oid)
             if st.is_open:
                 self.b.cancel(oid)
-                st = self.b.get_order(oid)
                 requotes += 1
+            st = self._settle(oid)
+            if not st.is_terminal:
+                return self._unsettled(res, symbol, cycle, cid, st)
             self.store.update_order(cid, status=st.status)
             self._record(res, symbol, side, st, cycle, intended_price, price, "maker", q.spread_bps,
                          requotes, cid, st.filled_qty)
@@ -153,12 +173,9 @@ class Executor:
                 res.status, res.note = "rejected", str(e)
                 return res
             self.store.update_order(cid, broker_id=oid, status="submitted")
-            st = self.b.get_order(oid)
-            for _ in range(30):
-                if not st.is_open:
-                    break
-                self.sleep(1)
-                st = self.b.get_order(oid)
+            st = self._settle(oid)
+            if not st.is_terminal:
+                return self._unsettled(res, symbol, cycle, cid, st)
             self.store.update_order(cid, status=st.status)
             self._record(res, symbol, side, st, cycle, intended_price, None, "taker", q.spread_bps,
                          requotes, cid, st.filled_qty)
@@ -179,6 +196,10 @@ def recover_unresolved_orders(broker: Broker, store: Store) -> dict[str, float]:
         if st.is_open:
             broker.cancel(st.order_id)
             st = broker.get_order(st.order_id)
+        if not st.is_terminal:
+            # Still able to fill (e.g. pending_cancel): booking it now could count a fill twice
+            # or miss one. Raise; the runner backs off and recovery retries next attempt.
+            raise RuntimeError(f"recovery: order {o['client_id']} not final yet ({st.status})")
         if st.filled_qty > 0:
             liq = "maker" if o["kind"] == "limit" else "taker"
             rate = broker.maker_fee if liq == "maker" else broker.taker_fee

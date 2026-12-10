@@ -321,3 +321,34 @@ def test_alpaca_client_id_lookup_only_none_on_404():
         b.trading = Trading(code)
         with pytest.raises(Err):
             b.find_order_by_client_id("x")
+
+
+def _exec_setup(tmp_path, **sim_kw):
+    clock = Clock(datetime(2026, 1, 1, tzinfo=UTC))
+    b = SimBroker(1000, quote_fn_factory({"BTC/USD": 50000.0}, clock), fill_limits=False, **sim_kw)
+    store = Store(tmp_path / "s.sqlite")
+    ex = Executor(b, RiskManager(tmp_path / "h", clock=clock), store, clock=clock, sleep=clock.sleep)
+    return clock, b, store, ex
+
+
+def test_fill_during_pending_cancel_is_not_double_bought(tmp_path):
+    """Order fills while its cancel is pending: the executor must see that and not buy again."""
+    _, b, _, ex = _exec_setup(tmp_path, cancel_lag=3, fill_during_cancel=True)
+    res = ex.rebalance("BTC/USD", 0.01, 50000.0, "c1", {"BTC/USD": 0.5})
+    bought = sum(o["filled_qty"] for o in b.orders.values() if o["side"] == "buy")
+    assert res.status == "done" and abs(bought - 0.01) < 1e-12
+    assert abs(res.filled_qty - 0.01) < 1e-12 and len(b.orders) == 1
+
+
+def test_unconfirmed_cancel_stops_and_recovery_books_once(tmp_path):
+    from bot.execution.executor import recover_unresolved_orders
+    _, b, store, ex = _exec_setup(tmp_path, cancel_lag=10_000, fill_during_cancel=True)
+    res = ex.rebalance("BTC/USD", 0.01, 50000.0, "c1", {"BTC/USD": 0.5})
+    assert res.status == "blocked" and res.filled_qty == 0 and len(b.orders) == 1  # no market fallback
+    assert len(store.unresolved_orders()) == 1
+    with pytest.raises(RuntimeError):            # still pending: recovery refuses to guess
+        recover_unresolved_orders(b, store)
+    b.orders["sim-1"]["lag"] = 1                 # now the pending cancel resolves (as a fill)
+    changes = recover_unresolved_orders(b, store)
+    assert abs(changes["BTC/USD"] - 0.01 * (1 - b.maker_fee)) < 1e-12
+    assert store.unresolved_orders() == [] and recover_unresolved_orders(b, store) == {}
