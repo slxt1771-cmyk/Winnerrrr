@@ -14,6 +14,7 @@
 | Capacity | ~$1M before market volume limits fills |
 | What live looks like when it's normal | Flat 23% of the time; up to 14 losing trades in a row; once spent 937 days below a previous high (see "what normal looks like") |
 | Open owner decisions | **D-017:** the 6-month "Sharpe < 0" stop fires by chance 20–32% of the time even if the edge is real. Decide before going live. **D-001:** halt still allows exits. |
+| Starting capital | The median order is 2.6% of equity ($13 at $500). If Alpaca's minimum turns out to be ≥ $10 (Phase 0 prints it), start at $1,000: at $500 over a third of orders would be skipped |
 | Biggest open risks | Unmeasured live costs (spread logger + paper fills), the min order size, the short effective sample (~3–4 crypto cycles), the contaminated holdout |
 
 Details follow, in the order they were produced.
