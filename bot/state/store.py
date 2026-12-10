@@ -1,0 +1,105 @@
+"""Persistent state in SQLite (CLAUDE.md §6). One DB per book (e.g. state/daily.sqlite).
+
+Tables
+  kv      : small JSON values (sub-model states, last processed bar, peak/start-of-day equity, ledger)
+  orders  : every order intent, written BEFORE submission so a crash mid-cycle is recoverable
+  fills   : append-only trade log (this is the track record)
+  equity  : equity curve snapshots
+  events  : info/warnings/halts
+Every write commits immediately, so state survives a crash at any point.
+"""
+from __future__ import annotations
+
+import json
+import sqlite3
+from datetime import datetime, timezone
+from pathlib import Path
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS orders (
+  client_id TEXT PRIMARY KEY, broker_id TEXT, symbol TEXT, side TEXT, kind TEXT, qty REAL,
+  limit_price REAL, status TEXT, created TEXT, updated TEXT, cycle TEXT);
+CREATE TABLE IF NOT EXISTS fills (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT, cycle TEXT, symbol TEXT, side TEXT,
+  intended_price REAL, order_price REAL, fill_price REAL, qty REAL, notional REAL,
+  fee_est REAL, fee_asset TEXT, liquidity TEXT, spread_bps REAL, requotes INTEGER,
+  client_id TEXT, broker_id TEXT);
+CREATE TABLE IF NOT EXISTS equity (ts TEXT, equity REAL, cash REAL, positions TEXT);
+CREATE TABLE IF NOT EXISTS events (ts TEXT, level TEXT, message TEXT);
+CREATE TABLE IF NOT EXISTS fee_activities (id TEXT PRIMARY KEY, ts TEXT, raw TEXT);
+"""
+
+
+def now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+class Store:
+    def __init__(self, path: Path | str):
+        self.path = Path(path)
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.con = sqlite3.connect(self.path)
+        self.con.row_factory = sqlite3.Row
+        self.con.executescript(SCHEMA)
+        self.con.commit()
+
+    # -- kv
+    def get(self, key: str, default=None):
+        r = self.con.execute("SELECT value FROM kv WHERE key=?", (key,)).fetchone()
+        return json.loads(r["value"]) if r else default
+
+    def set(self, key: str, value) -> None:
+        self.con.execute("INSERT INTO kv(key,value,updated) VALUES(?,?,?) "
+                         "ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated=excluded.updated",
+                         (key, json.dumps(value), now_iso()))
+        self.con.commit()
+
+    # -- orders
+    def record_order_intent(self, client_id, symbol, side, kind, qty, limit_price, cycle) -> None:
+        t = now_iso()
+        self.con.execute("INSERT INTO orders VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                         (client_id, None, symbol, side, kind, qty, limit_price, "intent", t, t, cycle))
+        self.con.commit()
+
+    def update_order(self, client_id, **fields) -> None:
+        fields["updated"] = now_iso()
+        sets = ", ".join(f"{k}=?" for k in fields)
+        self.con.execute(f"UPDATE orders SET {sets} WHERE client_id=?", (*fields.values(), client_id))
+        self.con.commit()
+
+    def unresolved_orders(self) -> list[dict]:
+        rows = self.con.execute("SELECT * FROM orders WHERE status IN ('intent','submitted')").fetchall()
+        return [dict(r) for r in rows]
+
+    # -- fills / equity / events
+    def record_fill(self, **f) -> None:
+        f.setdefault("ts", now_iso())
+        cols = ", ".join(f)
+        self.con.execute(f"INSERT INTO fills ({cols}) VALUES ({', '.join('?' * len(f))})", tuple(f.values()))
+        self.con.commit()
+
+    def fills(self) -> list[dict]:
+        return [dict(r) for r in self.con.execute("SELECT * FROM fills ORDER BY id")]
+
+    def record_equity(self, equity: float, cash: float, positions: dict) -> None:
+        self.con.execute("INSERT INTO equity VALUES (?,?,?,?)", (now_iso(), equity, cash, json.dumps(positions)))
+        self.con.commit()
+
+    def event(self, level: str, message: str) -> None:
+        self.con.execute("INSERT INTO events VALUES (?,?,?)", (now_iso(), level, message))
+        self.con.commit()
+
+    def record_fee_activities(self, rows: list[dict]) -> int:
+        """Store venue fee records idempotently (keyed by the venue's id). Returns how many were new."""
+        n = 0
+        for r in rows:
+            rid = str(r.get("id") or json.dumps(r, sort_keys=True))
+            cur = self.con.execute("INSERT OR IGNORE INTO fee_activities VALUES (?,?,?)",
+                                   (rid, str(r.get("transaction_time") or r.get("date") or now_iso()), json.dumps(r)))
+            n += cur.rowcount
+        self.con.commit()
+        return n
+
+    def close(self) -> None:
+        self.con.close()
