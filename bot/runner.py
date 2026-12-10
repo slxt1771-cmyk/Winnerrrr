@@ -59,8 +59,20 @@ class Book:
         # A simulated broker that never fills limits assumes taker fills (the backtest's worst
         # case), so waiting 30 minutes for a maker fill would only waste time.
         passive = timedelta(0) if isinstance(self.broker, SimBroker) and not self.broker.fill_limits else None
-        self.executor = Executor(self.broker, self.risk, self.store,
-                                 **({"max_passive": passive} if passive is not None else {}))
+        kw = {"max_passive": passive} if passive is not None else {}
+        if hasattr(self.alert, "beat_if_due"):   # keep the heartbeat alive during re-quote waits
+            kw["sleep"] = pulsing_sleep(self.alert)
+        self.executor = Executor(self.broker, self.risk, self.store, **kw)
+
+
+def pulsing_sleep(alerter, sleep: Callable[[float], None] = time.sleep) -> Callable[[float], None]:
+    """time.sleep that first sends a (throttled) heartbeat. A cycle can block the main loop for
+    an hour or more (30-minute passive window per asset, bar retries); without this the
+    external dead-man check (HEARTBEAT_URL, 15-minute grace) fired on ordinary trade days."""
+    def _sleep(seconds: float) -> None:
+        alerter.beat_if_due()
+        sleep(seconds)
+    return _sleep
 
 
 # --------------------------------------------------------------------------- pure helpers
@@ -432,7 +444,8 @@ def main() -> None:
     clock_check(books, clock_skew_seconds)   # before any bar is fetched or cached
     loop = LoopState()
     while True:
-        tick(books, datetime.now(timezone.utc), loop, refresh_bars, clock_skew_seconds)
+        tick(books, datetime.now(timezone.utc), loop, refresh_bars, clock_skew_seconds,
+             sleep=pulsing_sleep(books[0].alert))
         if args.once:
             break
         time.sleep(30)

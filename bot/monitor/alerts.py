@@ -35,6 +35,7 @@ class Alerter:
         self.sent: list[tuple[str, str]] = []  # kept for tests / inspection
         self._last: dict[str, datetime] = {}
         self.dedupe_window = timedelta(minutes=30)
+        self._last_beat: datetime | None = None
 
     def __call__(self, level: str, message: str, now: datetime | None = None) -> None:
         # Identical warnings/errors within 30 minutes are sent once (a retry loop must not spam
@@ -57,7 +58,17 @@ class Alerter:
             except requests.RequestException as e:
                 log.error("alert delivery failed: %s", e)
 
-    def heartbeat(self) -> None:
+    def beat_if_due(self, every: timedelta = timedelta(minutes=5), now: datetime | None = None) -> bool:
+        """Heartbeat from inside long waits (a 30-minute passive re-quote loop, bar retries), so
+        the external 15-minute check does not report a busy bot as dead. Throttled."""
+        now = now or datetime.now(timezone.utc)
+        if self._last_beat is not None and now - self._last_beat < every:
+            return False
+        self.heartbeat(now)
+        return True
+
+    def heartbeat(self, now: datetime | None = None) -> None:
+        self._last_beat = now or datetime.now(timezone.utc)
         self.heartbeat_file.parent.mkdir(parents=True, exist_ok=True)
         self.heartbeat_file.write_text(datetime.now(timezone.utc).isoformat())
         if self.heartbeat_url:

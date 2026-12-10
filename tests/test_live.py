@@ -796,3 +796,25 @@ def test_preflight_clean_weeks_restart_after_last_problem(tmp_path):
     st.con.execute("UPDATE events SET ts = '2026-01-05T00:00:00+00:00'")
     st.con.commit()
     assert check_paper_weeks(root=tmp_path)[0] == "PASS"                  # 35 clean days since
+
+
+def test_heartbeat_continues_during_long_cycle_waits(tmp_path):
+    from bot.monitor.alerts import Alerter
+    from bot.runner import pulsing_sleep
+    a = Alerter("daily", topic="", heartbeat_url="", heartbeat_file=tmp_path / "hb")
+    t0 = datetime(2026, 1, 1, tzinfo=UTC)
+    assert a.beat_if_due(now=t0) and not a.beat_if_due(now=t0 + timedelta(minutes=4))
+    assert a.beat_if_due(now=t0 + timedelta(minutes=5))
+    (tmp_path / "hb").unlink()
+    a._last_beat = None
+    slept = []
+    pulsing_sleep(a, sleep=slept.append)(120)
+    assert slept == [120] and (tmp_path / "hb").exists()
+    b = SimBroker(1000, lambda s: Quote(99.0, 101.0, datetime.now(UTC)))
+    b.fill_limits = True                                # passive re-quote loop will actually wait
+    bk = Book("daily", "daily", ["BTC/USD"], {"BTC/USD": 0.5}, b, Store(tmp_path / "s.sqlite"),
+              RiskManager(tmp_path / "h"), a)
+    (tmp_path / "hb").unlink()
+    a._last_beat = None
+    bk.executor.sleep(0)                                # an executor wait...
+    assert (tmp_path / "hb").exists()                   # ...keeps the dead-man check alive
