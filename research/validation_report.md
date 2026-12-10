@@ -1,5 +1,23 @@
 # Validation report: Strategy v1.0 (pre-holdout)
 
+## Executive summary (updated 2026-12-10)
+| Question | Answer |
+|---|---|
+| Does v1.0 pass its pre-registered backtest criteria? | **Yes:** A1–A3 pass. A4 (holdout) is pending and locked. |
+| Honest planning Sharpe (2021–24, 2× costs, vs T-bills) | **0.73** (rf = 0 gives 0.95; with idle cash in T-bills 0.89) |
+| Full-sample Sharpe and its uncertainty | 1.54 (rf = 0), 95% CI [0.71, 2.31] |
+| Drawdown | −16% worst (buy-and-hold −88%). 2018: +2% vs −76%; 2022: −5% vs −67% |
+| Return vs buy-and-hold | Much lower (23% vs 66% CAGR). It captures ~10–35% of bull years |
+| Robust to costs, ±20% parameters, 1h fill delay, real order-book costs? | Yes: Sharpe moves by ≤ 0.1 in every test |
+| Did any of the 7 alternatives beat it? | No (C1, C2, D1, D2, 4h, the sleeve; the C3 benchmark ties it on recent Sharpe but with 2.5× the drawdown) |
+| DSR at N = 8 variants | 0.998 |
+| Capacity | ~$1M before market volume limits fills |
+| Biggest open risks | Unmeasured live costs (spread logger + paper fills), the min order size, the short effective sample (~3–4 crypto cycles), the contaminated holdout |
+
+Details follow, in the order they were produced.
+
+---
+
 - **Run date:** 2026-12-09
 - **Rules:** PREREGISTRATION.md v1.0 (frozen at commit `0545189`)
 - **Data:** Coinbase Exchange 1h candles, aggregated by our code. Data cut at 2024-12-31: **the holdout has not been opened.**
