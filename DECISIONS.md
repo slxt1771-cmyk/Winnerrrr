@@ -67,3 +67,10 @@ Bootstrap of v1.0's own returns (validation report, false-stop addendum): if the
   - (a) Keep it as is, accepting roughly a 1-in-4 chance of stopping a working strategy.
   - (b) Amend in v1.1: criterion 1 becomes "net Sharpe < 0 at 12 months / 40 closed trades, whichever is later"; 6 months stays a checkpoint, judged by criteria 2 and 3 only. Measured false-stop rate at 365 days: 10–11% on the full-sample return process, 20–22% on the walk-forward one (vs 20–21% / 30–32% at 6 months). Better, but still not small: no affordable horizon makes a Sharpe-only stop reliable, which is why the drawdown and cost criteria carry most of the weight.
 - My recommendation: (b). The reason is statistical power, not results; no live result exists yet. Choosing it after live trading starts would be tuning, so it is only legitimate now.
+
+## D-018 (2026-12-10): How "median half-spread across all hours" is computed (fixed before the data exists)
+PREREGISTRATION §5 replaces the provisional 0.10% half-spread "mechanically" once ≥ 7 days of logs exist. Two details it leaves open are fixed here, **before** a full week of data exists, so they can't be picked after seeing the numbers:
+- **Eligibility:** span ≥ 7 days **and** all 168 UTC hour × weekday cells have data for the asset.
+- **Statistic:** median `spread_bps` over all snapshots ÷ 2.
+- **Portfolio cost:** the engine uses one per-side cost, so it takes the **larger** of BTC/USD and ETH/USD (conservative).
+- Implemented in `research/measured_cost.py` (refuses to write anything until eligible); tested in `tests/test_measured_cost.py`.
