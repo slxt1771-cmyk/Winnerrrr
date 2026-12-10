@@ -20,14 +20,9 @@ DAY = 86400.0
 
 
 def env() -> dict:
-    out = dict(os.environ)
+    from bot.envfile import parse_env
     p = ROOT / ".env"
-    if p.exists():
-        for line in p.read_text().splitlines():
-            if "=" in line and not line.strip().startswith("#"):
-                k, v = line.split("=", 1)
-                out.setdefault(k.strip(), v.strip())
-    return out
+    return {**(parse_env(p.read_text()) if p.exists() else {}), **os.environ}
 
 
 def check_env(e: dict) -> tuple[str, str]:

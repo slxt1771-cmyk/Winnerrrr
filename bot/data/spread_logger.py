@@ -120,6 +120,8 @@ def main() -> None:
     ap.add_argument("--db", default=str(DB))
     ap.add_argument("--interval", type=float, default=60.0)
     args = ap.parse_args()
+    from bot.envfile import load_env
+    load_env()   # alert settings for manual runs (systemd sets them via EnvironmentFile=)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     con = _connect(Path(args.db))
     from bot.monitor.alerts import Alerter

@@ -400,6 +400,8 @@ def main() -> None:
                     help="simulated brokers on live keyless quotes; state goes to state/dryrun/")
     args = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
+    from bot.envfile import load_env
+    load_env()   # manual runs; under systemd EnvironmentFile= already set these
     cfg = yaml.safe_load(Path(args.config).read_text())
     state_dir = Path(cfg["paths"]["state_dir"]) / ("dryrun" if args.dry_run else "")
     _lock = acquire_lock(state_dir)  # noqa: F841 - held until the process exits

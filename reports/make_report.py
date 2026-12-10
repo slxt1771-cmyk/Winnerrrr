@@ -171,6 +171,8 @@ def main() -> None:
     ap.add_argument("--state-dir", default="state")
     ap.add_argument("--notify", action="store_true", help="push a short summary via ALERT_NTFY_TOPIC")
     args = ap.parse_args()
+    from bot.envfile import load_env
+    load_env()   # alert settings for manual runs (systemd sets them via EnvironmentFile=)
     text = build(Path(args.state_dir) / f"{args.book}.sqlite", args.days)
     # live reports sit with the live state (git-ignored; regenerable from the backed-up DB)
     out = Path(args.state_dir) / "reports" / f"report_{args.book}_{datetime.now(timezone.utc):%Y%m%d}.md"

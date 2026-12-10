@@ -15,15 +15,7 @@ import os
 import time
 from pathlib import Path
 
-
-def load_env(path=".env") -> None:
-    p = Path(path)
-    if p.exists():
-        for line in p.read_text().splitlines():
-            if "=" in line and not line.strip().startswith("#"):
-                k, v = line.split("=", 1)
-                os.environ.setdefault(k.strip(), v.strip())
-
+from bot.envfile import load_env
 
 REQUIRED = ("BTC/USD", "ETH/USD")   # live universe; SOL is paper-only shadow (sim book)
 
