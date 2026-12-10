@@ -480,3 +480,11 @@ def test_entry_trigger_is_exact(two_assets, variant):
             ext = pd.concat([b, pd.Series([px], index=[nxt])])
             hi, _ = rolling_hi_lo(ext, n)
             assert (ext.iloc[-1] >= hi[-1]) == is_high
+
+
+def test_report_context_line():
+    from reports.make_report import context_lines
+    ts = pd.date_range("2026-01-01", periods=100, freq="1D", tz="UTC")
+    e = pd.Series([1000.0] * 10 + [1100.0] + [1050.0] * 89, index=ts)
+    (line,) = context_lines(e)
+    assert "89 days since the last equity high" in line and "longest 937" in line

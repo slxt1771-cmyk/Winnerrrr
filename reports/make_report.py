@@ -16,6 +16,7 @@ import pandas as pd
 from bot.risk.manager import MAX_DAILY_LOSS, MAX_DRAWDOWN
 
 DD_WINDOWS = Path(__file__).resolve().parents[1] / "research/output/dd_windows.json"
+EXPECTATIONS = Path(__file__).resolve().parents[1] / "research/output/expectations.json"
 BASE_ROUND_TRIP = 0.0080   # PREREGISTRATION §5: 0.40% per side, taker on every fill
 
 
@@ -55,7 +56,21 @@ def failure_criteria(eq: pd.DataFrame, fills: pd.DataFrame) -> list[str]:
         per_side = float((fee_bps + slip).mean())
         out.append(f"3. Avg cost per round trip (fees + spread/slippage vs bar close): {2 * per_side:.2%} "
                    f"(assumed {BASE_ROUND_TRIP:.2%}; stop if > {2 * BASE_ROUND_TRIP:.2%})")
+    out += context_lines(e)
     return out + [""]
+
+
+def context_lines(e: pd.Series, path: Path = EXPECTATIONS) -> list[str]:
+    """Current spell lengths next to the backtest's (research/expectations.py). Context, not a signal."""
+    try:
+        x = json.loads(path.read_text())
+    except (OSError, ValueError):
+        return []
+    peak_ts = e[e >= e.cummax()].index[-1]
+    under = (e.index[-1] - peak_ts).total_seconds() / 86400
+    uw = x["underwater_spells_days"]
+    return [f"- Context: {under:.0f} days since the last equity high (backtest: 90% of spells "
+            f"<= {uw['p90']:.0f} days, longest {uw['longest']}). Normal, not a signal, unless a §4.8 line says so."]
 
 
 def build(db: Path, days: int = 7, now: datetime | None = None) -> str:
