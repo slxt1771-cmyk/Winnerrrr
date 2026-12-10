@@ -190,3 +190,9 @@ Every Sharpe above uses rf = 0, as pre-registered. v1.0 holds cash ~85% of the t
 
 - **The pattern:** it captured roughly 10–35% of each bull year's gain and avoided almost all of each crash. 2018 and 2022 were flat or a small loss while holding lost 66–76%. That is the honest pitch: a defensive crypto exposure, not a way to beat buy-and-hold in bull markets.
 - **The Sharpe estimate is uncertain:** pre-holdout Sharpe 1.54, with a 95% block-bootstrap interval of **[0.71, 2.31]**. The lower end is still clearly positive. The strict excess-return Sharpe (see the risk-free addendum) would be lower again.
+
+---
+
+## Addendum: landscape sweep (2026-12-10)
+
+756 neighbouring trend configs at 2× costs, pre-holdout (`research/output/sweep_summary.json`). Every one has positive walk-forward Sharpe and 98.5% clear 0.5. v1.0 (0.946) ranks at the 82nd percentile among BTC+ETH configs: good but not the best, which is what you'd expect from a rule that was fixed in advance and not tuned. Medians move very little with vol target (0.83 throughout), threshold (0.81→0.85) or lookback scale (0.76 at 0.5×, otherwise 0.84–0.85). The edge is a broad plateau, not a fitted peak. The BTC+ETH book (0.89) beats either asset alone (BTC 0.85, ETH 0.75). Nothing changes in v1.0. A higher threshold looks slightly better, but the gap is within noise and acting on it would cost N ≥ 764.

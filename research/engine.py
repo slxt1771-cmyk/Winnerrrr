@@ -34,7 +34,8 @@ def simulate(closes: pd.DataFrame, targets: pd.DataFrame, changed: pd.DataFrame,
              slippage_fn=None, exec_volume_usd: pd.DataFrame | None = None,
              max_participation: float | None = None,
              fill_prices: pd.DataFrame | None = None,
-             trade_mask: pd.Series | None = None) -> SimResult:
+             trade_mask: pd.Series | None = None,
+             rebalance_threshold: float = REBALANCE_THRESHOLD) -> SimResult:
     """closes/targets/changed: DataFrames with one column per asset, indexed by bar start.
     `targets` holds ASSET targets (0..1); the portfolio weight is alloc[asset] * target.
     Simulates bars with start <= label <= end. The first bar forces a rebalance, building
@@ -97,7 +98,7 @@ def simulate(closes: pd.DataFrame, targets: pd.DataFrame, changed: pd.DataFrame,
             pj = p[j]
             cur = units[j] * pj / equity
             tgt = Tl[i][j]
-            if not needs_trade(tgt, cur, Cl[i][j] or i == 0 or pend[j]):
+            if not needs_trade(tgt, cur, Cl[i][j] or i == 0 or pend[j], rebalance_threshold):
                 continue
             pend[j] = False
             # USD to buy (+) / sell (-), sized so the POST-fee weight equals the target:

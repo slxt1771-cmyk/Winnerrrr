@@ -13,3 +13,10 @@ Every rule set backtested, including discarded ones. The count of entries marked
 | 7 | 2026-12-10 | D1 v1.0 + BTC regime filter on ETH (research/prereg/candidates_batch2.md) | not eligible (WF 2× 0.93; corr 1.00 with v1.0) | [counts] |
 | 8 | 2026-12-10 | D2 v1.0 with weekly (Sunday) decisions (research/prereg/candidates_batch2.md) | not eligible (WF 2× 0.85, worse) | [counts] |
 | — | 2026-12-09 | Robustness grid: lookbacks ×0.8/×1.2, vol target 15/20/30/35% | diagnostic | no (see prereg §9) |
+
+## Diagnostic: landscape sweep (2026-12-10) — NOT a selection, does not change N=8
+
+`research/sweep.py`: 756 configs = lookback set {all7, fast4, slow3} × lookback scale {0.5…2.0} × vol target {15,25,35%} × rebalance threshold {10–40%} × book {BTC, ETH, BTC+ETH}, 2× costs, pre-holdout only.
+- 100% of configs have WF Sharpe > 0; 98.5% > 0.5. Portfolio-config WF Sharpe median 0.89 (5–95%: 0.74–0.99).
+- v1.0 WF Sharpe 0.946 → 82nd percentile among portfolio configs. PBO 0.33.
+- **Rule:** any config later proposed from this landscape must be pre-registered and evaluated with N ≥ 8 + 756 = 764.
