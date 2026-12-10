@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+import math
 import os
 import time
 from dataclasses import dataclass, field
@@ -162,6 +163,10 @@ def run_cycle(book: Book, now: datetime, data_fn: Callable[[list[str]], dict],
     if risk.check_bar_present(exp, latest):
         st.event("critical", f"{cycle}: missing bar; halted")
         return "halted: missing bar"   # no signal can be computed without the bar
+    bad = new_bar_problem(book, bars, key, exp)
+    if bad:                            # bad data must not become an order, exits included
+        risk.halt(bad)
+        return "halted: unconfirmed bar"
 
     # 3. reconcile
     positions = book.broker.get_positions()
@@ -266,6 +271,33 @@ def equity_checks(book: Book, equity: float, now: datetime) -> bool:
         book.store.set("sod_equity", sod)
     book.store.set("last_equity", [now.isoformat(), equity])
     return book.risk.check_equity(equity, peak, book.store.get("sod_equity", equity))
+
+
+LARGE_MOVE = 0.25        # CLAUDE.md §7: single-bar moves beyond this are flagged for review
+VENUE_CONFIRM = 0.03     # ...and accepted live only if the venue's mid is within 3% of the close
+
+
+def new_bar_problem(book: Book, bars: dict, key: str, exp: pd.Timestamp) -> str | None:
+    """Sanity of the bar about to be traded on. A non-positive/NaN close is always a problem. A
+    move > 25% is real on some days (BTC -37% on 2020-03-12), so it is not refused outright:
+    it is accepted when Alpaca's live mid confirms the new close, otherwise it is a problem
+    (a bad print in the bar source would otherwise become an order). Returns the reason."""
+    for a in book.assets:
+        c = bars[a][key]["close"].loc[:exp]
+        close = float(c.iloc[-1])
+        if not math.isfinite(close) or close <= 0:
+            return f"bad close {close} for {a} bar {exp}"
+        if len(c) < 2:
+            continue
+        move = close / float(c.iloc[-2]) - 1
+        if abs(move) <= LARGE_MOVE:
+            continue
+        mid = book.broker.get_quote(a).mid      # an error here fails the cycle; it is retried
+        if abs(mid / close - 1) > VENUE_CONFIRM:
+            return (f"unconfirmed large move on {a}: bar {exp} close {close:,.2f} ({move:+.1%}) "
+                    f"vs venue mid {mid:,.2f}; check the bar source before clearing")
+        book.store.event("warning", f"large move on {a}: {move:+.1%} at {exp}, confirmed by venue mid {mid:,.2f}")
+    return None
 
 
 def apply_cashflows(book: Book, equity: float) -> None:

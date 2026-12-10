@@ -848,3 +848,35 @@ def test_config_validation():
     for frag in ("more than one alpaca_paper", "unknown symbols ['BTC/USDT']", "sum to <= 1",
                  "variant '1h'", "outside universe.live"):
         assert frag in probs, frag
+
+
+@pytest.mark.parametrize("venue_confirms", [False, True])
+def test_large_move_needs_venue_confirmation(tmp_path, two_assets, venue_confirms):
+    """A >25% bar is traded on only if Alpaca's mid confirms it; a bad print halts, no orders."""
+    bk, broker, clock, statuses, data_fn = _run_days(tmp_path, two_assets, 3)
+    n_orders = len(broker.orders)
+
+    def shocked(assets):
+        bars = data_fn(assets)
+        d = bars["BTC/USD"]["daily"]
+        d.loc[d.index[-1], "close"] = float(d["close"].iloc[-2]) * 1.4     # +40% print
+        return bars
+    real_q = broker.quote_fn
+    shock_px = {}
+
+    def quote(s):
+        q = real_q(s)
+        if s == "BTC/USD" and venue_confirms:
+            px = shock_px["BTC/USD"]
+            return Quote(px * 0.9999, px * 1.0001, q.ts)
+        return q
+    clock.t = (pd.Timestamp(clock()).floor("D") + pd.Timedelta(days=1, minutes=2)).to_pydatetime()
+    shock_px["BTC/USD"] = float(data_fn(["BTC/USD"])["BTC/USD"]["daily"]["close"].iloc[-2]) * 1.4
+    broker.quote_fn = quote
+    status = run_cycle(bk, clock(), shocked, sleep=clock.sleep)
+    if venue_confirms:
+        assert status.startswith("processed") and not bk.risk.halted
+        assert any("confirmed by venue mid" in e["message"] for e in bk.store.con.execute("SELECT message FROM events"))
+    else:
+        assert status == "halted: unconfirmed bar" and bk.risk.halted and len(broker.orders) == n_orders
+        assert "unconfirmed large move on BTC/USD" in bk.risk.halt_file.read_text()
