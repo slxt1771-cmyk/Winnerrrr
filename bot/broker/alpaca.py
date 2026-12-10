@@ -1,0 +1,101 @@
+"""Alpaca implementation of the Broker interface (alpaca-py).
+
+Notes (see DECISIONS.md):
+- Crypto orders accept only GTC / IOC. alpaca-py exposes no post-only flag for crypto, so
+  "maker-first" means a passive limit at the best bid (buy) / best ask (sell).
+- Alpaca charges crypto fees in the RECEIVED asset: after a buy you hold slightly less coin
+  than you ordered. Reconciliation always trusts get_positions().
+- Positions come back as "BTCUSD"; we normalize to "BTC/USD".
+"""
+from __future__ import annotations
+
+import os
+from datetime import timezone
+
+from bot.broker.base import Account, AssetRules, Broker, OrderRejected, OrderStatus, Quote
+
+
+def _norm(symbol: str) -> str:
+    return symbol if "/" in symbol else f"{symbol[:-3]}/{symbol[-3:]}"
+
+
+class AlpacaBroker(Broker):
+    name = "alpaca"
+
+    def __init__(self, api_key: str | None = None, secret_key: str | None = None, paper: bool | None = None):
+        from alpaca.data.historical import CryptoHistoricalDataClient
+        from alpaca.trading.client import TradingClient
+
+        api_key = api_key or os.environ["ALPACA_API_KEY"]
+        secret_key = secret_key or os.environ["ALPACA_SECRET_KEY"]
+        if paper is None:
+            paper = os.environ.get("ALPACA_PAPER", "true").lower() != "false"
+        self.paper = paper
+        self.trading = TradingClient(api_key, secret_key, paper=paper)
+        self.data = CryptoHistoricalDataClient(api_key, secret_key)
+
+    # -- account / positions
+    def get_account(self) -> Account:
+        a = self.trading.get_account()
+        status = str(getattr(a, "crypto_status", "") or "")
+        return Account(equity=float(a.equity), cash=float(a.cash), crypto_enabled=status.upper().endswith("ACTIVE"))
+
+    def get_positions(self) -> dict[str, float]:
+        out = {}
+        for p in self.trading.get_all_positions():
+            if str(p.asset_class).lower().endswith("crypto"):
+                out[_norm(p.symbol)] = float(p.qty)
+        return out
+
+    # -- market data
+    def get_quote(self, symbol: str) -> Quote:
+        from alpaca.data.requests import CryptoLatestQuoteRequest
+        q = self.data.get_crypto_latest_quote(CryptoLatestQuoteRequest(symbol_or_symbols=symbol))[symbol]
+        ts = q.timestamp if q.timestamp.tzinfo else q.timestamp.replace(tzinfo=timezone.utc)
+        return Quote(bid=float(q.bid_price), ask=float(q.ask_price), ts=ts)
+
+    def get_asset_rules(self, symbol: str) -> AssetRules:
+        a = self.trading.get_asset(symbol)
+        return AssetRules(min_order_size=float(a.min_order_size or 0),
+                          min_trade_increment=float(a.min_trade_increment or 0),
+                          price_increment=float(a.price_increment or 0))
+
+    # -- orders
+    def _submit(self, req) -> str:
+        from alpaca.common.exceptions import APIError
+        try:
+            return str(self.trading.submit_order(req).id)
+        except APIError as e:
+            raise OrderRejected(str(e)) from e
+
+    def submit_limit(self, symbol, side, qty, price, client_id) -> str:
+        from alpaca.trading.enums import OrderSide, TimeInForce
+        from alpaca.trading.requests import LimitOrderRequest
+        return self._submit(LimitOrderRequest(symbol=symbol, qty=qty, limit_price=price,
+                                              side=OrderSide(side), time_in_force=TimeInForce.GTC,
+                                              client_order_id=client_id))
+
+    def submit_market(self, symbol, side, qty, client_id) -> str:
+        from alpaca.trading.enums import OrderSide, TimeInForce
+        from alpaca.trading.requests import MarketOrderRequest
+        return self._submit(MarketOrderRequest(symbol=symbol, qty=qty, side=OrderSide(side),
+                                               time_in_force=TimeInForce.IOC, client_order_id=client_id))
+
+    def get_order(self, order_id: str) -> OrderStatus:
+        o = self.trading.get_order_by_id(order_id)
+        st = str(o.status.value if hasattr(o.status, "value") else o.status).lower()
+        return OrderStatus(order_id=str(o.id), status=st, filled_qty=float(o.filled_qty or 0),
+                           filled_avg_price=float(o.filled_avg_price) if o.filled_avg_price else None)
+
+    def cancel(self, order_id: str) -> None:
+        try:
+            self.trading.cancel_order_by_id(order_id)
+        except Exception:
+            pass  # already filled/canceled; the caller re-reads status
+
+    def find_order_by_client_id(self, client_id: str) -> OrderStatus | None:
+        try:
+            o = self.trading.get_order_by_client_id(client_id)
+        except Exception:
+            return None
+        return self.get_order(str(o.id))

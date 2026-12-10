@@ -1,0 +1,117 @@
+"""Risk manager (CLAUDE.md §5). Every order passes through approve_order().
+
+Limits are hard-coded constants, deliberately NOT read from config, so they cannot be loosened
+at runtime.
+
+Halt behaviour (DECISIONS.md D-001, pending owner confirmation): a halt latches in a flag file
+(state/<book>.HALT) that only a human removes. While halted, only orders that REDUCE exposure
+(sells) are approved, so trend stops can still get the account out of a falling market.
+Nothing auto-resumes.
+"""
+from __future__ import annotations
+
+from collections import deque
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Callable
+
+MAX_TOTAL_EXPOSURE = 1.00
+MAX_ASSET_EXPOSURE = 0.60
+MAX_DRAWDOWN = 0.25
+MAX_DAILY_LOSS = 0.05
+REJECTIONS_LIMIT = 3
+REJECTIONS_WINDOW = timedelta(minutes=10)
+STALE_QUOTE = timedelta(minutes=5)
+MAX_SIZE_RATIO = 1.10
+MAX_PRICE_DEVIATION = 0.01
+RECON_REL_TOL = 0.003        # covers Alpaca's fee-in-coin (<= 0.25%) + rounding
+HALT_ALLOWS_EXITS = True     # D-001
+
+
+@dataclass(frozen=True)
+class OrderCheck:
+    ok: bool
+    reason: str = ""
+
+
+class RiskManager:
+    def __init__(self, halt_file: Path | str, alert: Callable[[str, str], None] | None = None,
+                 clock: Callable[[], datetime] | None = None):
+        self.halt_file = Path(halt_file)
+        self.alert = alert or (lambda level, msg: None)
+        self.clock = clock or (lambda: datetime.now(timezone.utc))
+        self._rejections: deque[datetime] = deque()
+
+    # -- halt flag
+    @property
+    def halted(self) -> bool:
+        return self.halt_file.exists()
+
+    def halt(self, reason: str) -> None:
+        if not self.halted:
+            self.halt_file.parent.mkdir(parents=True, exist_ok=True)
+            self.halt_file.write_text(f"{self.clock().isoformat()} {reason}\n"
+                                      "Remove this file and restart the bot to resume.\n")
+        self.alert("critical", f"HALT: {reason}")
+
+    # -- kill-switch checks (each returns True if it halted)
+    def check_equity(self, equity: float, peak: float, start_of_day: float) -> bool:
+        if peak > 0 and equity < peak * (1 - MAX_DRAWDOWN):
+            self.halt(f"drawdown {equity / peak - 1:.1%} from peak {peak:.2f} exceeds {MAX_DRAWDOWN:.0%}")
+            return True
+        if start_of_day > 0 and equity < start_of_day * (1 - MAX_DAILY_LOSS):
+            self.halt(f"daily loss {equity / start_of_day - 1:.1%} exceeds {MAX_DAILY_LOSS:.0%}")
+            return True
+        return False
+
+    def record_rejection(self, detail: str) -> bool:
+        now = self.clock()
+        self._rejections.append(now)
+        while self._rejections and now - self._rejections[0] > REJECTIONS_WINDOW:
+            self._rejections.popleft()
+        if len(self._rejections) >= REJECTIONS_LIMIT:
+            self.halt(f"{len(self._rejections)} order rejections within 10 minutes (last: {detail})")
+            return True
+        return False
+
+    def check_quote_fresh(self, quote_ts: datetime) -> bool:
+        if self.clock() - quote_ts > STALE_QUOTE:
+            self.halt(f"stale data: last quote at {quote_ts.isoformat()}")
+            return True
+        return False
+
+    def check_bar_present(self, expected_label, latest_label) -> bool:
+        if latest_label is None or latest_label < expected_label:
+            self.halt(f"missing expected bar {expected_label} (latest available: {latest_label})")
+            return True
+        return False
+
+    def check_reconciliation(self, internal: dict[str, float], broker: dict[str, float],
+                             abs_tol: dict[str, float] | None = None) -> bool:
+        abs_tol = abs_tol or {}
+        for sym in set(internal) | set(broker):
+            a, b = internal.get(sym, 0.0), broker.get(sym, 0.0)
+            tol = RECON_REL_TOL * max(abs(a), abs(b)) + abs_tol.get(sym, 1e-9)
+            if abs(a - b) > tol:
+                self.halt(f"state mismatch on {sym}: internal {a:.10f} vs broker {b:.10f}")
+                return True
+        return False
+
+    # -- per-order approval
+    def approve_order(self, side: str, qty: float, intended_qty: float, price: float | None, mid: float,
+                      post_trade_weights: dict[str, float]) -> OrderCheck:
+        if self.halted and not (HALT_ALLOWS_EXITS and side == "sell"):
+            return OrderCheck(False, "halted: only exposure-reducing orders allowed")
+        if qty <= 0:
+            return OrderCheck(False, "non-positive quantity")
+        if qty > intended_qty * MAX_SIZE_RATIO + 1e-12:
+            return OrderCheck(False, f"size {qty} > 1.1x intended {intended_qty}")
+        if price is not None and abs(price / mid - 1) > MAX_PRICE_DEVIATION:
+            return OrderCheck(False, f"price {price} more than 1% from mid {mid}")
+        if side == "buy":
+            if any(w > MAX_ASSET_EXPOSURE + 1e-9 for w in post_trade_weights.values()):
+                return OrderCheck(False, "per-asset exposure cap (60%) would be exceeded")
+            if sum(post_trade_weights.values()) > MAX_TOTAL_EXPOSURE + 1e-9:
+                return OrderCheck(False, "total exposure cap (100%) would be exceeded")
+        return OrderCheck(True)

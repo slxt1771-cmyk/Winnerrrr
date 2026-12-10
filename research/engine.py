@@ -10,9 +10,8 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
-REBALANCE_THRESHOLD = 0.20
-MAX_ASSET_WEIGHT = 0.60
-MAX_TOTAL_WEIGHT = 1.00
+from bot.strategy.rebalance import (MAX_ASSET_WEIGHT, MAX_TOTAL_WEIGHT,  # noqa: F401
+                                    REBALANCE_THRESHOLD, needs_trade)
 
 
 @dataclass
@@ -24,15 +23,6 @@ class SimResult:
     skipped_small: int
     capped_fills: int = 0          # fills cut short by the volume-participation cap
     max_participation_seen: float = 0.0
-
-
-def needs_trade(target: float, current: float, changed: bool, threshold: float = REBALANCE_THRESHOLD) -> bool:
-    """Rebalance decision, shared with the live executor."""
-    if changed:
-        return True
-    if target > 0:
-        return abs(target - current) / target > threshold
-    return current > 0
 
 
 def simulate(closes: pd.DataFrame, targets: pd.DataFrame, changed: pd.DataFrame,

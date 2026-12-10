@@ -1,0 +1,242 @@
+"""Mandatory tests 5 (backtest/live parity), 6 (risk manager), 7 (restart recovery),
+8 (reconciliation with fee-in-coin), plus runner/executor behaviour."""
+from datetime import datetime, timedelta, timezone
+
+import pandas as pd
+import pytest
+
+from bot.broker.base import AssetRules, OrderRejected, Quote
+from bot.broker.sim import SimBroker
+from bot.data.historical import aggregate, fill_hourly_gaps
+from bot.execution.executor import Executor, recover_unresolved_orders
+from bot.risk.manager import RiskManager
+from bot.runner import Book, compute_targets, expected_bar, run_cycle
+from bot.state.store import Store
+from bot.strategy.signals import BAR_LEN, StrategyParams, compute_asset_signals
+from research import backtest as bt
+from tests.conftest import make_hourly
+
+UTC = timezone.utc
+
+
+class Clock:
+    def __init__(self, t):
+        self.t = t
+
+    def __call__(self):
+        return self.t
+
+    def sleep(self, s):
+        self.t += timedelta(seconds=s)
+
+
+def bars_from(hourly_by_sym, upto=None):
+    out = {}
+    for s, h in hourly_by_sym.items():
+        if upto is not None:
+            h = h[h.index < upto]
+        f = fill_hourly_gaps(h)
+        out[s] = {"daily": aggregate(f, "1D"), "4h": aggregate(f, "4h")}
+    return out
+
+
+@pytest.fixture
+def two_assets():
+    return {"BTC/USD": make_hourly(900, seed=3), "ETH/USD": make_hourly(900, seed=4) * 0.05}
+
+
+# ---------------------------------------------------------------- 5. parity
+
+@pytest.mark.parametrize("variant", ["daily", "4h"])
+def test_live_targets_match_backtest(two_assets, variant):
+    full = bars_from(two_assets)
+    alloc = {"BTC/USD": 0.5, "ETH/USD": 0.5}
+    key = "daily" if variant == "daily" else "4h"
+    sig = {a: compute_asset_signals(full[a][key]["close"], full[a]["daily"]["close"], StrategyParams(variant=variant))
+           for a in alloc}
+    idx = full["BTC/USD"][key].index
+    for label in idx[[400 * (6 if variant == "4h" else 1), -50, -1]]:
+        # live: only data available at that bar's close
+        cut = label + BAR_LEN[variant]
+        live = compute_targets(bars_from(two_assets, upto=cut), list(alloc), alloc, variant, label)
+        for a in alloc:
+            back = alloc[a] * sig[a]["targets"]["target"].loc[label]
+            assert live["weights"][a] == pytest.approx(back, abs=1e-12)
+
+
+def test_expected_bar():
+    now = datetime(2026, 12, 10, 0, 2, tzinfo=UTC)
+    assert expected_bar("daily", now) == pd.Timestamp("2026-12-09", tz="UTC")
+    assert expected_bar("4h", now) == pd.Timestamp("2026-12-09 20:00", tz="UTC")
+    assert expected_bar("4h", datetime(2026, 12, 10, 9, 0, tzinfo=UTC)) == pd.Timestamp("2026-12-10 04:00", tz="UTC")
+
+
+# ---------------------------------------------------------------- 6. risk manager
+
+def test_each_kill_switch_halts_and_persists(tmp_path):
+    clock = Clock(datetime(2026, 1, 1, tzinfo=UTC))
+    cases = [
+        lambda r: r.check_equity(70, 100, 100),                      # 30% drawdown
+        lambda r: r.check_equity(94, 94, 100),                       # 6% daily loss
+        lambda r: [r.record_rejection("x") for _ in range(3)][-1],   # rejection loop
+        lambda r: r.check_quote_fresh(clock.t - timedelta(minutes=6)),
+        lambda r: r.check_bar_present(pd.Timestamp("2026-01-02"), pd.Timestamp("2026-01-01")),
+        lambda r: r.check_reconciliation({"BTC/USD": 1.0}, {"BTC/USD": 0.9}),
+    ]
+    for i, trigger in enumerate(cases):
+        f = tmp_path / f"halt{i}"
+        r = RiskManager(f, clock=clock)
+        assert not r.halted
+        assert trigger(r)
+        assert r.halted
+        assert RiskManager(f, clock=clock).halted          # survives "restart"
+
+
+def test_no_false_halts(tmp_path):
+    clock = Clock(datetime(2026, 1, 1, tzinfo=UTC))
+    r = RiskManager(tmp_path / "h", clock=clock)
+    assert not r.check_equity(80, 100, 82)                   # 20% DD, 2.4% day
+    r.record_rejection("a"); clock.sleep(11 * 60); r.record_rejection("b"); r.record_rejection("c")
+    assert not r.halted                                      # only 2 within 10 min
+    assert not r.check_quote_fresh(clock.t - timedelta(minutes=4))
+
+
+def test_halt_allows_exits_only(tmp_path):
+    r = RiskManager(tmp_path / "h")
+    r.halt("test")
+    assert not r.approve_order("buy", 1, 1, 100, 100, {"A": 0.1}).ok
+    assert r.approve_order("sell", 1, 1, 100, 100, {"A": 0.0}).ok
+
+
+def test_order_sanity(tmp_path):
+    r = RiskManager(tmp_path / "h")
+    assert not r.approve_order("buy", 1.2, 1.0, 100, 100, {"A": 0.1}).ok     # >1.1x size
+    assert not r.approve_order("buy", 1.0, 1.0, 102, 100, {"A": 0.1}).ok     # >1% from mid
+    assert not r.approve_order("buy", 1.0, 1.0, 100, 100, {"A": 0.7}).ok     # per-asset cap
+    assert not r.approve_order("buy", 1.0, 1.0, 100, 100, {"A": 0.55, "B": 0.5}).ok
+    assert r.approve_order("buy", 1.0, 1.0, 100, 100, {"A": 0.5, "B": 0.5}).ok
+
+
+# ---------------------------------------------------------------- executor
+
+def quote_fn_factory(prices, clock):
+    return lambda s: Quote(bid=prices[s] * 0.9999, ask=prices[s] * 1.0001, ts=clock())
+
+
+def test_executor_limit_then_market_fallback(tmp_path):
+    clock = Clock(datetime(2026, 1, 1, tzinfo=UTC))
+    prices = {"BTC/USD": 50000.0}
+    b = SimBroker(1000, quote_fn_factory(prices, clock), fill_limits=False)
+    store = Store(tmp_path / "s.sqlite")
+    ex = Executor(b, RiskManager(tmp_path / "h", clock=clock), store, clock=clock, sleep=clock.sleep)
+    res = ex.rebalance("BTC/USD", 0.01, 50000.0, "c1", {"BTC/USD": 0.5})
+    assert res.status == "done" and res.filled_qty == pytest.approx(0.01)
+    f = store.fills()
+    assert len(f) == 1 and f[0]["liquidity"] == "taker"
+    assert f[0]["fee_asset"] == "BTC"
+    assert clock.t - datetime(2026, 1, 1, tzinfo=UTC) >= timedelta(minutes=30)   # waited the passive window
+    assert b.positions["BTC/USD"] == pytest.approx(0.01 * (1 - b.taker_fee))
+
+
+def test_executor_maker_fill(tmp_path):
+    clock = Clock(datetime(2026, 1, 1, tzinfo=UTC))
+    b = SimBroker(1000, quote_fn_factory({"BTC/USD": 50000.0}, clock), fill_limits=True)
+    store = Store(tmp_path / "s.sqlite")
+    res = Executor(b, RiskManager(tmp_path / "h", clock=clock), store, clock=clock, sleep=clock.sleep) \
+        .rebalance("BTC/USD", 0.01, 50000.0, "c1", {"BTC/USD": 0.5})
+    assert res.status == "done" and store.fills()[0]["liquidity"] == "maker"
+
+
+def test_executor_skips_below_minimum(tmp_path):
+    clock = Clock(datetime(2026, 1, 1, tzinfo=UTC))
+    rules = AssetRules(min_order_size=0.001, min_trade_increment=1e-6, price_increment=0.01)
+    b = SimBroker(1000, quote_fn_factory({"BTC/USD": 50000.0}, clock), rules=rules)
+    res = Executor(b, RiskManager(tmp_path / "h"), Store(tmp_path / "s.sqlite"), clock=clock, sleep=clock.sleep) \
+        .rebalance("BTC/USD", 0.0005, 50000.0, "c1", {"BTC/USD": 0.1})
+    assert res.status == "skipped" and not b.orders
+
+
+def test_rejection_loop_halts(tmp_path):
+    clock = Clock(datetime(2026, 1, 1, tzinfo=UTC))
+    b = SimBroker(1000, quote_fn_factory({"BTC/USD": 50000.0}, clock), reject_all=True)
+    risk = RiskManager(tmp_path / "h", clock=clock)
+    res = Executor(b, risk, Store(tmp_path / "s.sqlite"), clock=clock, sleep=clock.sleep) \
+        .rebalance("BTC/USD", 0.01, 50000.0, "c1", {"BTC/USD": 0.5})
+    assert res.status == "rejected" and risk.halted
+
+
+# ---------------------------------------------------------------- 7. restart recovery + 8. reconciliation
+
+def _book(tmp_path, broker, clock, name="t"):
+    store = Store(tmp_path / f"{name}.sqlite")
+    risk = RiskManager(tmp_path / f"{name}.HALT", clock=clock)
+    bk = Book(name, "daily", ["BTC/USD", "ETH/USD"], {"BTC/USD": 0.5, "ETH/USD": 0.5}, broker, store, risk,
+              alert=lambda lvl, m: None)
+    bk.executor = Executor(broker, risk, store, clock=clock, sleep=clock.sleep)
+    return bk
+
+
+def _run_days(tmp_path, two_assets, days, broker=None, clock=None, name="t"):
+    start = two_assets["BTC/USD"].index[0] + pd.Timedelta(days=500)
+    clock = clock or Clock(start.to_pydatetime())
+    last_px = {}
+
+    def data_fn(assets):
+        bars = bars_from(two_assets, upto=pd.Timestamp(clock()).floor("h"))
+        for a in assets:
+            last_px[a] = float(bars[a]["daily"]["close"].iloc[-1])
+        return bars
+
+    data_fn(["BTC/USD", "ETH/USD"])
+    broker = broker or SimBroker(1000, lambda s: Quote(last_px[s] * 0.9999, last_px[s] * 1.0001, clock()))
+    bk = _book(tmp_path, broker, clock, name)
+    statuses = []
+    for _ in range(days):
+        clock.t = (pd.Timestamp(clock()).floor("D") + pd.Timedelta(days=1, minutes=2)).to_pydatetime()
+        statuses.append(run_cycle(bk, clock(), data_fn, sleep=clock.sleep))
+    return bk, broker, clock, statuses, data_fn
+
+
+def test_runner_trades_without_false_mismatch_halts(tmp_path, two_assets):
+    bk, broker, clock, statuses, _ = _run_days(tmp_path, two_assets, 120)
+    assert not bk.risk.halted, (tmp_path / "t.HALT").read_text() if bk.risk.halted else ""
+    assert len(bk.store.fills()) > 0                          # it traded, fees taken in coin
+    assert all(s.startswith("processed") for s in statuses)
+
+
+def test_restart_recovers_state_and_open_orders(tmp_path, two_assets):
+    bk, broker, clock, _, data_fn = _run_days(tmp_path, two_assets, 60)
+    before = (bk.store.get("submodels"), bk.store.get("ledger"), bk.store.get("last_bar"))
+    # simulate a crash mid-cycle: an order was submitted and filled at the broker but the
+    # process died before recording it
+    q = broker.get_quote("BTC/USD")
+    bk.store.record_order_intent("crash-1", "BTC/USD", "buy", "limit", 0.001, q.bid, "crash")
+    broker.fill_limits = True
+    broker.submit_limit("BTC/USD", "buy", 0.001, q.bid, "crash-1")
+    broker.fill_limits = False
+    bk.store.close()
+    # restart: fresh objects on the same files
+    bk2 = _book(tmp_path, broker, clock)
+    assert (bk2.store.get("submodels"), bk2.store.get("ledger"), bk2.store.get("last_bar")) == before
+    clock.t = (pd.Timestamp(clock()).floor("D") + pd.Timedelta(days=1, minutes=2)).to_pydatetime()
+    status = run_cycle(bk2, clock(), data_fn, sleep=clock.sleep)
+    assert status.startswith("processed")
+    assert not bk2.risk.halted                                 # recovered fill was reconciled
+    assert any(f["client_id"] == "crash-1" for f in bk2.store.fills())
+
+
+def test_unknown_position_change_halts(tmp_path, two_assets):
+    bk, broker, clock, _, data_fn = _run_days(tmp_path, two_assets, 30)
+    broker.positions["BTC/USD"] = broker.positions.get("BTC/USD", 0.0) + 0.05   # someone traded manually
+    clock.t = (pd.Timestamp(clock()).floor("D") + pd.Timedelta(days=1, minutes=2)).to_pydatetime()
+    run_cycle(bk, clock(), data_fn, sleep=clock.sleep)
+    assert bk.risk.halted and "mismatch" in (tmp_path / "t.HALT").read_text()
+
+
+def test_missing_bar_halts_after_retries(tmp_path, two_assets):
+    bk, broker, clock, _, data_fn = _run_days(tmp_path, two_assets, 5)
+    clock.t = (pd.Timestamp(clock()).floor("D") + pd.Timedelta(days=1, minutes=2)).to_pydatetime()
+    stale = data_fn(["BTC/USD", "ETH/USD"])
+    stale = {a: {k: v.iloc[:-1] for k, v in d.items()} for a, d in stale.items()}
+    status = run_cycle(bk, clock(), lambda assets: stale, sleep=clock.sleep)
+    assert status.startswith("halted") and bk.risk.halted

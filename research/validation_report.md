@@ -61,7 +61,7 @@
 3. Open the holdout **once** (`python -m research.backtest --open-holdout`), ideally after steps 1–2, so the one look uses final costs.
 
 ## Addendum: volume-aware fills and capacity (DECISIONS.md D-008)
-Preliminary: the book curve is based on only a few minutes of logger data. Daily variant, BTC/ETH portfolio. Taker fee 0.25% plus Alpaca book-walk slippage at p75, with fills capped at 1% of Coinbase volume in the hour after each close.
+Preliminary: the book curve is based on about 2 hours of logger data (122 snapshots per asset). Daily variant, BTC/ETH portfolio. Taker fee 0.25% plus Alpaca book-walk slippage at p75, with fills capped at 1% of Coinbase volume in the hour after each close.
 
 | Account size | Walk-forward Sharpe | Pre-holdout Sharpe | Avg cost per fill | Median fill | Fills capped by volume |
 |---|---|---|---|---|---|
@@ -69,8 +69,8 @@ Preliminary: the book curve is based on only a few minutes of logger data. Daily
 | $1k | 1.04 | 1.56 | 27.2 bps | $72 | 0 / 521 |
 | $10k | 1.03 | 1.56 | 29.8 bps | $715 | 0 / 523 |
 | $100k | 1.03 | 1.55 | 31.0 bps | $6,953 | 6 / 528 |
-| $1M | 1.00 | 1.48 | 32.5 bps | $29,771 | 356 / 846 |
-| $10M | 1.01 | 1.22 | 33.9 bps | $43,442 | 2,382 / 2,661 |
+| $1M | 1.00 | 1.48 | 32.6 bps | ~$30k | 317 / 785 |
+| $10M | 0.95 | 1.23 | 34.3 bps | ~$43k | 2,019 / 2,260 |
 
 - At $500–$2,000, liquidity is not a constraint. The largest fill was 0.02% of the hour's market volume, and real costs (about 27 bps per fill) are below the pre-registered 40 bps assumption.
 - The strategy's capacity is roughly $1M before volume caps start delaying fills, mostly in 2017–2018 when markets were thinner.

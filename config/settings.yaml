@@ -2,13 +2,32 @@
 universe:
   live: ["BTC/USD", "ETH/USD"]
   shadow: ["SOL/USD"]
-variants: ["daily", "4h"]
 backtest:
   initial_equity_usd: 1000
-  # UNVERIFIED placeholder until checked against Alpaca's asset endpoint (see DECISIONS.md D-006)
+  # UNVERIFIED placeholder until checked against Alpaca's asset endpoint (DECISIONS.md D-006)
   min_order_notional_usd: 1.0
 paths:
   data_dir: data
   state_dir: state
   reports_dir: research/output
 timezone_display: America/Denver
+
+# Books run by bot/runner.py. Phase 3 = paper only; a live broker type does not exist yet on purpose.
+books:
+  - name: daily
+    variant: daily
+    assets: ["BTC/USD", "ETH/USD"]
+    alloc: {"BTC/USD": 0.5, "ETH/USD": 0.5}
+    broker: alpaca_paper          # uses ALPACA_API_KEY / ALPACA_SECRET_KEY from .env
+  - name: h4_shadow
+    variant: 4h
+    assets: ["BTC/USD", "ETH/USD"]
+    alloc: {"BTC/USD": 0.5, "ETH/USD": 0.5}
+    broker: sim                   # simulated taker fills on live Alpaca quotes
+    sim_cash: 1000
+  - name: sol_shadow
+    variant: daily
+    assets: ["SOL/USD"]
+    alloc: {"SOL/USD": 1.0}
+    broker: sim
+    sim_cash: 1000

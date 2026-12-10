@@ -1,0 +1,273 @@
+"""Live/paper runner (CLAUDE.md §6). Wakes at each bar close + 2 minutes and runs the pipeline:
+
+  1. settle any orders left over from a crash
+  2. refresh bars and verify the expected bar exists (retries, then halts)
+  3. reconcile internal ledger vs broker positions (halts on mismatch)
+  4. equity kill switches (drawdown from peak, daily loss)
+  5. signals -> target weights (the same pure functions as the backtest)
+  6. rebalance rule -> executor -> risk manager -> broker
+  7. persist state, equity, heartbeat, alerts
+
+A "book" is one strategy instance on one account: e.g. the daily variant on Alpaca paper, the
+4h variant and the SOL shadow on simulated brokers fed by live quotes.
+
+Usage:
+    python -m bot.runner              # run forever
+    python -m bot.runner --once       # run any due cycle now, then exit
+"""
+from __future__ import annotations
+
+import argparse
+import logging
+import time
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Callable
+
+import pandas as pd
+import yaml
+
+from bot.broker.base import Broker
+from bot.execution.executor import Executor, recover_unresolved_orders
+from bot.monitor.alerts import Alerter
+from bot.risk.manager import RiskManager
+from bot.state.store import Store
+from bot.strategy.rebalance import needs_trade, portfolio_weights
+from bot.strategy.signals import BAR_LEN, StrategyParams, compute_asset_signals
+
+log = logging.getLogger("runner")
+SETTLE = timedelta(minutes=2)
+BAR_RETRIES = 10                    # x 60s before a missing bar halts the book
+
+
+@dataclass
+class Book:
+    name: str
+    variant: str
+    assets: list[str]
+    alloc: dict[str, float]
+    broker: Broker
+    store: Store
+    risk: RiskManager
+    alert: Callable[[str, str], None]
+    executor: Executor = field(init=False)
+
+    def __post_init__(self):
+        self.executor = Executor(self.broker, self.risk, self.store)
+
+
+# --------------------------------------------------------------------------- pure helpers
+
+def expected_bar(variant: str, now: datetime) -> pd.Timestamp:
+    """Label (start time) of the most recent bar that has fully closed by `now`."""
+    t = pd.Timestamp(now).tz_convert("UTC")
+    length = BAR_LEN[variant]
+    return t.floor("D" if variant == "daily" else "4h") - length
+
+
+def compute_targets(bars: dict, assets: list[str], alloc: dict[str, float], variant: str,
+                    upto: pd.Timestamp) -> dict:
+    """Live signal step: asset targets, change flags and sub-model states at bar `upto`, using
+    only bars <= upto. Calls exactly the functions the backtest uses."""
+    key = "daily" if variant == "daily" else "4h"
+    params = StrategyParams(variant=variant)
+    asset_t, changed, subs, sigma = {}, {}, {}, {}
+    for a in assets:
+        b = bars[a][key]["close"]
+        b = b[b.index <= upto]
+        d = bars[a]["daily"]["close"]
+        d = d[d.index + pd.Timedelta(days=1) <= upto + BAR_LEN[variant]]  # only completed days
+        sig = compute_asset_signals(b, d, params)
+        t = sig["targets"]
+        asset_t[a] = float(t["target"].iloc[-1])
+        changed[a] = t["changed"]                     # full series; caller looks at missed bars too
+        sigma[a] = float(t["sigma"].iloc[-1])
+        subs[a] = {str(n): {"long": bool(sm["long"].iloc[-1]),
+                            "stop": None if pd.isna(sm["stop"].iloc[-1]) else float(sm["stop"].iloc[-1])}
+                   for n, sm in sig["submodels"].items()}
+    return {"asset_targets": asset_t, "weights": portfolio_weights(asset_t, alloc),
+            "changed": changed, "submodels": subs, "sigma": sigma}
+
+
+# --------------------------------------------------------------------------- the cycle
+
+def run_cycle(book: Book, now: datetime, data_fn: Callable[[list[str]], dict],
+              sleep: Callable[[float], None] = time.sleep) -> str:
+    """Process the latest closed bar for `book` if not yet processed. Returns a status string."""
+    st, risk = book.store, book.risk
+    exp = expected_bar(book.variant, now)
+    last = st.get("last_bar")
+    if last is not None and pd.Timestamp(last) >= exp:
+        return "up-to-date"
+    cycle = f"{book.name}-{exp.strftime('%Y%m%dT%H%M')}"
+
+    # 1. crash recovery
+    ledger = st.get("ledger")
+    changes = recover_unresolved_orders(book.broker, st)
+    if ledger is not None:
+        for s, dq in changes.items():
+            ledger[s] = ledger.get(s, 0.0) + dq
+
+    # 2. bars
+    bars = None
+    for attempt in range(BAR_RETRIES):
+        bars = data_fn(book.assets)
+        key = "daily" if book.variant == "daily" else "4h"
+        latest = min(bars[a][key].index[-1] for a in book.assets)
+        if latest >= exp:
+            break
+        sleep(60)
+    if risk.check_bar_present(exp, latest):
+        st.event("critical", f"{cycle}: missing bar; halted")
+        return "halted: missing bar"   # no signal can be computed without the bar
+
+    # 3. reconcile
+    positions = book.broker.get_positions()
+    if ledger is None:                      # first ever run: adopt the broker's view
+        ledger = dict(positions)
+        st.event("info", f"{cycle}: ledger initialized from broker {positions}")
+    rules = {a: book.broker.get_asset_rules(a) for a in book.assets}
+    risk.check_reconciliation(ledger, positions, {a: 2 * r.min_trade_increment for a, r in rules.items()})
+
+    # 4. equity kill switches
+    acct = book.broker.get_account()
+    peak = max(st.get("peak_equity", acct.equity), acct.equity)
+    day = now.strftime("%Y-%m-%d")
+    if st.get("sod_date") != day:
+        st.set("sod_date", day)
+        st.set("sod_equity", acct.equity)
+    st.set("peak_equity", peak)
+    risk.check_equity(acct.equity, peak, st.get("sod_equity", acct.equity))
+
+    # 5. signals
+    sig = compute_targets(bars, book.assets, book.alloc, book.variant, exp)
+    prev_subs = st.get("submodels")
+    st.set("submodels", sig["submodels"])
+    st.set("signals_at", {"bar": str(exp), "asset_targets": sig["asset_targets"], "weights": sig["weights"],
+                          "sigma": sig["sigma"], "prev_submodels": prev_subs})
+
+    # 6. rebalance
+    pending = st.get("pending", {})
+    quotes = {a: book.broker.get_quote(a) for a in book.assets}
+    equity = acct.equity
+    cur_w = {a: positions.get(a, 0.0) * quotes[a].mid / equity if equity > 0 else 0.0 for a in book.assets}
+    trades = []
+    for a in book.assets:
+        ch = sig["changed"][a]
+        since = pd.Timestamp(last) if last is not None else exp - BAR_LEN[book.variant]
+        changed = bool(ch[(ch.index > since) & (ch.index <= exp)].any()) or bool(pending.get(a))
+        tgt = sig["weights"][a]
+        if not needs_trade(tgt, cur_w[a], changed):
+            continue
+        mid = quotes[a].mid
+        held = positions.get(a, 0.0)
+        delta_qty = -held if tgt == 0 else (tgt * equity - held * mid) / mid
+        post = dict(cur_w)
+        post[a] = tgt
+        intended_price = float(bars[a]["daily" if book.variant == "daily" else "4h"]["close"].loc[exp])
+        res = book.executor.rebalance(a, delta_qty, intended_price, cycle, post, held_qty=held)
+        ledger[a] = ledger.get(a, 0.0) + res.net_coin_change
+        pending[a] = res.status in ("partial", "blocked", "rejected")
+        if res.filled_qty > 0:
+            trades.append(f"{res.side} {res.filled_qty:.8f} {a} (~${res.notional:,.2f}) -> target {tgt:.1%}")
+        if res.status not in ("done", "skipped"):
+            book.alert("warning", f"{a}: execution {res.status}: {res.note}")
+    st.set("pending", pending)
+
+    # 7. persist: re-read the broker (source of truth), reconcile our expectation, then sync
+    positions = book.broker.get_positions()
+    risk.check_reconciliation(ledger, positions, {a: 2 * r.min_trade_increment for a, r in rules.items()})
+    st.set("ledger", dict(positions))
+    acct = book.broker.get_account()
+    st.record_equity(acct.equity, acct.cash, positions)
+    st.set("last_bar", str(exp))
+    for t in trades:
+        book.alert("trade", t)
+    status = f"processed {exp} trades={len(trades)} halted={risk.halted}"
+    st.event("info", f"{cycle}: {status}")
+    return status
+
+
+def watchdog(book: Book, now: datetime) -> None:
+    """Between cycles: intraday equity kill switches."""
+    acct = book.broker.get_account()
+    peak = max(book.store.get("peak_equity", acct.equity), acct.equity)
+    book.store.set("peak_equity", peak)
+    day = now.strftime("%Y-%m-%d")
+    if book.store.get("sod_date") != day:
+        book.store.set("sod_date", day)
+        book.store.set("sod_equity", acct.equity)
+    book.risk.check_equity(acct.equity, peak, book.store.get("sod_equity", acct.equity))
+
+
+# --------------------------------------------------------------------------- wiring
+
+def build_books(cfg: dict, state_dir: Path) -> list[Book]:
+    from bot.broker.alpaca import AlpacaBroker
+    from bot.broker.sim import SimBroker
+    books, quote_src = [], None
+    for bc in cfg["books"]:
+        alert = Alerter(bc["name"], heartbeat_file=state_dir / "heartbeat")
+        if bc["broker"] == "alpaca_paper":
+            broker = AlpacaBroker(paper=True)
+            quote_src = quote_src or broker
+        elif bc["broker"] == "sim":
+            src = quote_src or AlpacaBroker(paper=True)  # live quotes from Alpaca market data
+            quote_src = src
+            broker = SimBroker(cash=float(bc.get("sim_cash", 1000)), quote_fn=src.get_quote)
+        else:
+            raise ValueError(f"unsupported broker {bc['broker']} (live trading is not enabled in v1.0)")
+        store = Store(state_dir / f"{bc['name']}.sqlite")
+        if isinstance(broker, SimBroker):   # sim books persist their simulated account in the store
+            saved = store.get("sim_account")
+            if saved:
+                broker.cash, broker.positions = saved["cash"], saved["positions"]
+        risk = RiskManager(state_dir / f"{bc['name']}.HALT", alert=alert)
+        books.append(Book(bc["name"], bc["variant"], bc["assets"], bc["alloc"], broker, store, risk, alert))
+    return books
+
+
+def main() -> None:
+    from bot.broker.sim import SimBroker
+    from bot.data.live import refresh_bars
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--config", default="config/settings.yaml")
+    ap.add_argument("--once", action="store_true")
+    args = ap.parse_args()
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
+    cfg = yaml.safe_load(Path(args.config).read_text())
+    state_dir = Path(cfg["paths"]["state_dir"])
+    books = build_books(cfg, state_dir)
+    last_watch = datetime.min.replace(tzinfo=timezone.utc)
+    while True:
+        now = datetime.now(timezone.utc)
+        for b in books:
+            # wait for bar close + 2 minutes before processing (CLAUDE.md §6)
+            if now - (expected_bar(b.variant, now) + BAR_LEN[b.variant]) < SETTLE:
+                continue
+            try:
+                status = run_cycle(b, now, refresh_bars)
+                if status != "up-to-date":
+                    log.info("%s: %s", b.name, status)
+            except Exception as e:  # never die silently
+                log.exception("%s cycle failed", b.name)
+                b.alert("error", f"cycle failed: {e!r}")
+                b.store.event("error", repr(e))
+            if isinstance(b.broker, SimBroker):
+                b.store.set("sim_account", {"cash": b.broker.cash, "positions": b.broker.positions})
+        if now - last_watch >= timedelta(minutes=10):
+            for b in books:
+                try:
+                    watchdog(b, now)
+                except Exception as e:
+                    b.alert("error", f"watchdog failed: {e!r}")
+            books[0].alert.heartbeat()
+            last_watch = now
+        if args.once:
+            break
+        time.sleep(30)
+
+
+if __name__ == "__main__":
+    main()

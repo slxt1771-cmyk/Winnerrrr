@@ -34,3 +34,18 @@ Alpaca BTC/USD 1h bars for 2026-12-01 show 14–42 trades and < 0.2 BTC of volum
 ## D-009 (2026-12-09): Coinbase vs Alpaca cross-check
 - BTC and ETH daily closes agree closely: median difference 1.4–1.8 bps, 99th percentile < 14 bps, daily-return correlation 0.9998. The worst day for both was 2023-05-07 (~1.7%). The Coinbase history is a valid stand-in for Alpaca on BTC/ETH.
 - **SOL on Alpaca is unreliable:** 418 of 2,167 days had no trades at all, and closes were up to 90% away from Coinbase (around 2024-03-31). Return correlation is only 0.25. SOL stays paper-only. If the shadow is ever evaluated on Alpaca, its paper results need their own sanity checks on prices.
+
+## D-010 (2026-12-10): Live signals use the same Coinbase hourly data as the backtest
+Execution is on Alpaca, but signals are computed from Coinbase hourly candles, refreshed incrementally and aggregated by the same code as the backtest. Reasons: backtest/live parity by construction; 360+ days of history are needed at startup; and Alpaca's own bars have empty hours (SOL especially, D-009). BTC/ETH prices agree to ~2 bps median, so the signal is the same. Alpaca quotes are used for order pricing and the stale-quote kill switch.
+
+## D-011 (2026-12-10): No post-only flag for Alpaca crypto
+alpaca-py 0.45 exposes no post-only option, and crypto orders accept only GTC/IOC time-in-force. "Maker-first" is therefore a passive GTC limit at the best bid (buy) or best ask (sell), rounded away from the spread. The market fallback uses IOC. A limit order can still execute as taker if the market moves through it before it rests. Real maker/taker status will come from Alpaca's fee activities (CFEE) when reports are built.
+
+## D-012 (2026-12-10): Live state = full recompute + persisted audit copy
+Each cycle recomputes the sub-model states from the full bar history with the backtest's own functions, so live always equals backtest. The resulting states and stops are persisted per cycle (with the previous cycle's copy alongside), which makes restarts and audits possible. Orders are written to the DB before submission; on restart, unresolved orders are looked up at the broker, open ones are canceled, and fills are logged before reconciliation runs.
+
+## D-013 (2026-12-10): 4h variant and SOL run as simulated books
+One Alpaca paper account can only hold one strategy's positions. The daily variant trades the Alpaca paper account; the 4h variant and the SOL shadow run on a simulated broker fed by live Alpaca quotes. They assume taker fills at the ask/bid, which is the same worst case as the backtest. If the owner creates a second paper account, the 4h book can switch to it.
+
+## D-014 (2026-12-10): Missing bar = 10 one-minute retries, then halt
+A daily candle can arrive a few seconds late. The runner retries for 10 minutes before the "missing expected bar" kill switch fires.
