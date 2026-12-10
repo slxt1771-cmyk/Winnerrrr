@@ -4,6 +4,10 @@ Description=Daily backup of trend bot SQLite state (the trade log is the track r
 [Service]
 Type=oneshot
 User=trendbot
+# Sandboxing: the bot writes only under /opt/Winnerrrr (+ journald); it holds broker keys.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
 WorkingDirectory=/opt/Winnerrrr
 EnvironmentFile=-/opt/Winnerrrr/.env
 ExecStart=/opt/Winnerrrr/deploy/backup.sh

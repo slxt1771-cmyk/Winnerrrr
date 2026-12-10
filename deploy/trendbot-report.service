@@ -4,6 +4,10 @@ Description=Weekly trend bot performance report (net of all costs) + phone summa
 [Service]
 Type=oneshot
 User=trendbot
+# Sandboxing: the bot writes only under /opt/Winnerrrr (+ journald); it holds broker keys.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
 WorkingDirectory=/opt/Winnerrrr
 EnvironmentFile=/opt/Winnerrrr/.env
 ExecStart=/opt/Winnerrrr/.venv/bin/python -m reports.make_report --book daily --notify
