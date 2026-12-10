@@ -58,6 +58,13 @@ def drill(broker, state_dir: Path, usd: float = 15.0, passive: timedelta = timed
     out["final_position"] = final
     out["fills"] = [{k: f[k] for k in ("side", "qty", "fill_price", "fee_est", "fee_asset", "liquidity", "requotes",
                                         "spread_bps")} for f in st.fills()]
+    # Alpaca's own fee records for the round trip: the only first-hand check of the fee schedule
+    # (0.15% maker / 0.25% taker assumed, D-006) and of where the fee is charged.
+    try:
+        recs = broker.get_fee_activities()
+        out["venue_fee_records"] = recs[-4:]
+    except Exception as e:
+        out["venue_fee_records"] = f"unavailable: {e!r}"
     problems = []
     if buy.status not in ("done", "partial"):
         problems.append(f"buy {buy.status}: {buy.note}")

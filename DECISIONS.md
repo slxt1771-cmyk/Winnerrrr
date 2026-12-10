@@ -18,7 +18,7 @@ The backtester calls the same pure strategy functions (`bot/strategy/*`) the liv
 The plan defines live failure criteria (§4.8) but no Phase 2 pass/fail bar. I pre-registered A1–A4 in PREREGISTRATION.md §7, using the conservative reading.
 
 ## D-006 (2026-12-09): Unverified facts used as placeholders
-- Alpaca fees 0.15% / 0.25%: not yet verified against Alpaca's fee page (docs host is not reachable from this container). Used as stated in the research.
+- Alpaca fees 0.15% / 0.25%: not yet verified against Alpaca's fee page (docs host is not reachable from this container; re-tried 2026-12-10, still unresolvable). Used as stated in the research. First-hand check: `scripts/paper_drill.py` saves Alpaca's own fee records (CFEE) for its round trip in `research/output/paper_drill.json`.
 - Alpaca minimum order notional: placeholder $1 in `config/settings.yaml`. Verify via the `/v2/assets` endpoint once paper keys are available.
 - Half-spread: provisional 0.10% per side until ≥ 7 days of spread logs exist.
 
