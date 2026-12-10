@@ -40,3 +40,14 @@ done
 if [ "$failed" -ne 0 ]; then echo "backup had failures; old backups NOT pruned" >&2; exit 1; fi
 find backups -mindepth 1 -maxdepth 1 -type d -mtime +30 -exec rm -rf {} +
 echo "backed up to $dest"
+# Optional off-machine copy (the trade log is the track record; one disk is not a backup).
+# BACKUP_REMOTE = an rsync target: a mounted dir or user@host:path (ssh key for this user).
+# Never --delete: the remote keeps every day even after local pruning.
+if [ -n "${BACKUP_REMOTE:-}" ]; then
+  if rsync -a backups/ "${BACKUP_REMOTE%/}/"; then
+    echo "copied to $BACKUP_REMOTE"
+  else
+    "$py" -c 'from bot.monitor.alerts import Alerter; Alerter("backup", heartbeat_file="state/heartbeat_backup")("critical", "off-machine backup copy FAILED (BACKUP_REMOTE)")' || true
+    exit 1
+  fi
+fi

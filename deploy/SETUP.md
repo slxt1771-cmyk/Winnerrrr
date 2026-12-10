@@ -30,6 +30,9 @@ A halt never clears itself. While halted the bot still lets trend exits (sells) 
 
 To clear: fix the cause, then `rm state/<book>.HALT` (and `state/<book>.HALT.rejections` for a rejection halt), then `sudo systemctl restart trendbot-runner`. Every halt and every clearance belongs in your own notes. They are part of the track record.
 
+## Off-machine backups
+`trendbot-backup.timer` makes daily verified copies in `backups/` (30 days kept locally). One disk is not a backup: set `BACKUP_REMOTE` in `.env` to an rsync target (a mounted NAS/USB directory, or `user@host:path` with an ssh key for the `trendbot` user; needs `rsync` installed). The remote copy is never pruned. A failed copy sends a critical alert.
+
 ## Copying or restoring a database
 State DBs run in SQLite WAL mode: recent writes can sit in `state/<book>.sqlite-wal` until checkpointed. Never copy a `.sqlite` file on its own while the bot runs; use the daily copies in `backups/` (made with SQLite's online backup, which includes the WAL). To restore: stop the service, delete `state/<book>.sqlite`, `-wal` and `-shm`, copy the backup in as `state/<book>.sqlite`, start.
 
