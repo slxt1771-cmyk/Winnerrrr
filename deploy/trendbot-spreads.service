@@ -6,6 +6,7 @@ Wants=network-online.target
 [Service]
 User=trendbot
 WorkingDirectory=/opt/Winnerrrr
+EnvironmentFile=-/opt/Winnerrrr/.env
 ExecStart=/opt/Winnerrrr/.venv/bin/python -m bot.data.spread_logger
 Restart=always
 RestartSec=30
