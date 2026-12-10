@@ -511,3 +511,73 @@ def test_clock_skew_halts_all_books_but_unreachable_server_does_not(tmp_path):
     clock_check(books, lambda: -45.0)
     assert all(b.risk.halted for b in books)
     assert "clock skew -45s" in (tmp_path / "a.HALT").read_text()
+
+
+class _FakeAlert:
+    def __init__(self):
+        self.sent, self.beats = [], 0
+
+    def __call__(self, level, msg):
+        self.sent.append((level, msg))
+
+    def heartbeat(self):
+        self.beats += 1
+
+
+def test_tick_backoff_settle_and_watchdog(tmp_path, two_assets):
+    from bot.runner import LoopState, tick
+    clock = Clock(datetime(2026, 1, 1, tzinfo=UTC))
+    broker = SimBroker(1000, lambda s: Quote(99.0, 101.0, clock()))
+    bk = _book(tmp_path, broker, clock)
+    bk.alert = _FakeAlert()
+    loop, calls, skews = LoopState(), [], []
+
+    def failing(assets):
+        calls.append(clock())
+        raise ConnectionError("coinbase down")
+
+    def skew():
+        skews.append(clock())
+        return 0.0
+
+    def at(h, m):
+        clock.t = datetime(2026, 1, 2, h, m, tzinfo=UTC)
+        tick([bk], clock(), loop, failing, skew, sleep=clock.sleep)
+
+    at(0, 1)                      # bar closed 1 min ago: settle delay, no attempt
+    assert calls == [] and len(skews) == 1 and bk.alert.beats == 1
+    at(0, 2)                      # attempt 1 fails -> retry in 1 min
+    at(0, 2)                      # still inside backoff window
+    at(0, 3)                      # attempt 2 -> 2 min
+    at(0, 4)                      # skipped
+    at(0, 5)                      # attempt 3 -> 4 min
+    assert [c.minute for c in calls] == [2, 3, 5] and loop.fails[bk.name] == 3
+    for _ in range(10):           # keeps doubling, capped at 30 minutes
+        loop.retry_after[bk.name] = clock()
+        at(clock().hour, clock().minute)
+    assert loop.retry_after[bk.name] - clock() == timedelta(minutes=30)
+    assert bk.store.get("sim_account")["cash"] == 1000          # sim saved even on failure
+    assert sum(1 for lvl, _ in bk.alert.sent if lvl == "error") == 13
+    assert len(skews) == 1        # watchdog/clock check at most every 10 minutes
+    at(0, 12)
+    assert len(skews) == 2
+
+
+def test_tick_success_resets_backoff(tmp_path, two_assets):
+    from bot.runner import LoopState, tick
+    start = two_assets["BTC/USD"].index[0] + pd.Timedelta(days=500)
+    clock = Clock(start.to_pydatetime())
+    px = {}
+
+    def data_fn(assets):
+        bars = bars_from(two_assets, upto=pd.Timestamp(clock()).floor("h"))
+        for a in assets:
+            px[a] = float(bars[a]["daily"]["close"].iloc[-1])
+        return bars
+    data_fn(["BTC/USD", "ETH/USD"])
+    bk = _book(tmp_path, SimBroker(1000, lambda s: Quote(px[s] * 0.9999, px[s] * 1.0001, clock())), clock)
+    bk.alert = _FakeAlert()
+    loop = LoopState(fails={bk.name: 4})
+    clock.t = (pd.Timestamp(clock()).floor("D") + pd.Timedelta(days=1, minutes=2)).to_pydatetime()
+    tick([bk], clock(), loop, data_fn, lambda: 0.0, sleep=clock.sleep)
+    assert loop.fails[bk.name] == 0 and bk.store.get("last_bar") is not None

@@ -280,8 +280,49 @@ def acquire_lock(state_dir: Path):
     return fh
 
 
-def main() -> None:
+@dataclass
+class LoopState:
+    last_watch: datetime = datetime.min.replace(tzinfo=timezone.utc)
+    retry_after: dict = field(default_factory=dict)   # per-book backoff after a failed cycle
+    fails: dict = field(default_factory=dict)
+
+
+def tick(books: list[Book], now: datetime, loop: LoopState, data_fn: Callable, skew_fn: Callable[[], float],
+         sleep: Callable[[float], None] = time.sleep) -> None:
+    """One pass of the main loop (every ~30 s): due cycles, backoff, sim persistence, watchdog."""
     from bot.broker.sim import SimBroker
+    for b in books:
+        if now < loop.retry_after.get(b.name, now):
+            continue
+        # wait for bar close + 2 minutes before processing (CLAUDE.md §6)
+        if now - (expected_bar(b.variant, now) + BAR_LEN[b.variant]) < SETTLE:
+            continue
+        try:
+            status = run_cycle(b, now, data_fn, sleep=sleep)
+            loop.fails[b.name] = 0
+            if status != "up-to-date":
+                log.info("%s: %s", b.name, status)
+        except Exception as e:  # never die silently; back off 1, 2, 4 ... 30 minutes
+            loop.fails[b.name] = loop.fails.get(b.name, 0) + 1
+            wait = min(2 ** (loop.fails[b.name] - 1), 30)
+            loop.retry_after[b.name] = now + timedelta(minutes=wait)
+            log.exception("%s cycle failed (attempt %d, retry in %d min)", b.name, loop.fails[b.name], wait)
+            b.alert("error", f"cycle failed: {e!r}")
+            b.store.event("error", repr(e))
+        if isinstance(b.broker, SimBroker):
+            b.store.set("sim_account", b.broker.snapshot())
+    if now - loop.last_watch >= timedelta(minutes=10):
+        clock_check(books, skew_fn)
+        for b in books:
+            try:
+                watchdog(b, now)
+            except Exception as e:
+                b.alert("error", f"watchdog failed: {e!r}")
+        books[0].alert.heartbeat()
+        loop.last_watch = now
+
+
+def main() -> None:
     from bot.data.live import clock_skew_seconds, refresh_bars
     ap = argparse.ArgumentParser()
     ap.add_argument("--config", default="config/settings.yaml")
@@ -295,40 +336,9 @@ def main() -> None:
     _lock = acquire_lock(state_dir)  # noqa: F841 - held until the process exits
     books = build_books(cfg, state_dir, dry_run=args.dry_run)
     clock_check(books, clock_skew_seconds)   # before any bar is fetched or cached
-    last_watch = datetime.min.replace(tzinfo=timezone.utc)
-    retry_after: dict[str, datetime] = {}   # per-book backoff after a failed cycle
-    fails: dict[str, int] = {}
+    loop = LoopState()
     while True:
-        now = datetime.now(timezone.utc)
-        for b in books:
-            if now < retry_after.get(b.name, now):
-                continue
-            # wait for bar close + 2 minutes before processing (CLAUDE.md §6)
-            if now - (expected_bar(b.variant, now) + BAR_LEN[b.variant]) < SETTLE:
-                continue
-            try:
-                status = run_cycle(b, now, refresh_bars)
-                fails[b.name] = 0
-                if status != "up-to-date":
-                    log.info("%s: %s", b.name, status)
-            except Exception as e:  # never die silently; back off 1, 2, 4 ... 30 minutes
-                fails[b.name] = fails.get(b.name, 0) + 1
-                wait = min(2 ** (fails[b.name] - 1), 30)
-                retry_after[b.name] = now + timedelta(minutes=wait)
-                log.exception("%s cycle failed (attempt %d, retry in %d min)", b.name, fails[b.name], wait)
-                b.alert("error", f"cycle failed: {e!r}")
-                b.store.event("error", repr(e))
-            if isinstance(b.broker, SimBroker):
-                b.store.set("sim_account", b.broker.snapshot())
-        if now - last_watch >= timedelta(minutes=10):
-            clock_check(books, clock_skew_seconds)
-            for b in books:
-                try:
-                    watchdog(b, now)
-                except Exception as e:
-                    b.alert("error", f"watchdog failed: {e!r}")
-            books[0].alert.heartbeat()
-            last_watch = now
+        tick(books, datetime.now(timezone.utc), loop, refresh_bars, clock_skew_seconds)
         if args.once:
             break
         time.sleep(30)
