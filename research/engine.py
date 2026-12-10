@@ -5,6 +5,7 @@ the bar close and pays `cost_per_side` on traded notional (taker assumed on ever
 """
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 
 import numpy as np
@@ -57,7 +58,6 @@ def simulate(closes: pd.DataFrame, targets: pd.DataFrame, changed: pd.DataFrame,
     C = changed.loc[idx, assets].to_numpy(bool)
     F = fill_prices.reindex(idx)[assets].to_numpy(float) if fill_prices is not None else P
     V = exec_volume_usd.reindex(idx)[assets].to_numpy(float) if exec_volume_usd is not None else None
-    pending = np.zeros(len(assets), dtype=bool)  # a capped fill must keep trading next bar
     capped, max_part = 0, 0.0
     if apply_caps:
         T = np.minimum(T, MAX_ASSET_WEIGHT)
@@ -65,48 +65,63 @@ def simulate(closes: pd.DataFrame, targets: pd.DataFrame, changed: pd.DataFrame,
         scale = np.divide(MAX_TOTAL_WEIGHT, tot, out=np.ones_like(tot), where=tot > MAX_TOTAL_WEIGHT)
         T = T * scale
 
-    cash, units = equity0, np.zeros(len(assets))
-    eq_out = np.empty(len(idx))
-    w_out = np.empty((len(idx), len(assets)))
+    # Hot loop on plain Python floats/lists: numpy scalar indexing is ~10x slower per element.
+    # tests/test_engine_equivalence.py proves this matches the frozen reference implementation.
+    nA = len(assets)
+    Pl, Tl, Cl, Fl = P.tolist(), T.tolist(), C.tolist(), F.tolist()
+    Vl = V.tolist() if V is not None else None
+    use_cap = Vl is not None and max_participation is not None
+    pend = [False] * nA
+    cash, units = float(equity0), [0.0] * nA
+    eq_out = [0.0] * len(idx)
+    w_out = [[0.0] * nA for _ in range(len(idx))]
     fills, costs, skipped = [], 0.0, 0
+    isfinite = math.isfinite
+    bad = np.isnan(P).any(axis=1)
+    if bad.any():
+        raise ValueError(f"NaN price at {idx[int(np.argmax(bad))]}; evaluation start must be after all assets have data")
+    rng_a = range(nA)
     for i in range(len(idx)):
-        p = P[i]
-        if np.isnan(p).any():
-            raise ValueError(f"NaN price at {idx[i]}; evaluation start must be after all assets have data")
-        equity = cash + units @ p
-        for j in range(len(assets)):
-            cur = units[j] * p[j] / equity
-            tgt = T[i, j]
-            if not needs_trade(tgt, cur, C[i, j] or i == 0 or pending[j]):
+        p = Pl[i]
+        equity = cash
+        for k in rng_a:
+            equity += units[k] * p[k]
+        for j in range(nA):
+            pj = p[j]
+            cur = units[j] * pj / equity
+            tgt = Tl[i][j]
+            if not needs_trade(tgt, cur, Cl[i][j] or i == 0 or pend[j]):
                 continue
-            pending[j] = False
+            pend[j] = False
             # USD to buy (+) / sell (-), sized so the POST-fee weight equals the target:
             # (V + d) = tgt * (E - c|d|)  =>  d = (tgt*E - V) / (1 + tgt*c*sign(d)).
-            # This also keeps cash >= 0 at tgt <= 1 (fees never create leverage).
-            raw = tgt * equity - units[j] * p[j]
+            raw = tgt * equity - units[j] * pj
+            sgn = 1.0 if raw > 0 else (-1.0 if raw < 0 else 0.0)
             c = cost_per_side
             if slippage_fn is not None:
-                c += slippage_fn(assets[j], "buy" if raw > 0 else "sell", abs(raw))
-            delta = raw / (1 + tgt * c * np.sign(raw))
-            if V is not None and max_participation is not None:
-                cap = max_participation * V[i, j] if np.isfinite(V[i, j]) else 0.0
+                c += float(slippage_fn(assets[j], "buy" if raw > 0 else "sell", abs(raw)))
+            delta = raw / (1 + tgt * c * sgn)
+            if use_cap:
+                vij = Vl[i][j]
+                cap = max_participation * vij if isfinite(vij) else 0.0
                 if abs(delta) > cap:
-                    delta = np.sign(delta) * cap
-                    pending[j] = True
+                    delta = math.copysign(cap, delta) if delta != 0 else 0.0
+                    pend[j] = True
                     capped += 1
-                if V[i, j] > 0:
-                    max_part = max(max_part, abs(delta) / V[i, j])
+                if vij > 0:
+                    max_part = max(max_part, abs(delta) / vij)
             if abs(delta) < min_notional:
                 if abs(delta) > 0:
                     skipped += 1
                 continue
             if slippage_fn is not None:  # re-price at the (possibly capped) actual size
-                c = cost_per_side + slippage_fn(assets[j], "buy" if delta > 0 else "sell", abs(delta))
-            # The order QUANTITY is fixed at decision time (close price), as a real order is.
-            # With a delayed fill the cash leg uses the later price, so a full exit sells exactly
-            # the units held (no residual or accidental short).
-            fp = F[i, j] if np.isfinite(F[i, j]) else p[j]
-            qty = delta / p[j]
+                c = cost_per_side + float(slippage_fn(assets[j], "buy" if delta > 0 else "sell", abs(delta)))
+            # Order QUANTITY is fixed at decision time (close price), as a real order is; with a
+            # delayed fill the cash leg uses the later price, and a full exit sells exactly the
+            # units held (no residual, no accidental short).
+            fj = Fl[i][j]
+            fp = fj if isfinite(fj) else pj
+            qty = delta / pj
             if tgt == 0 and delta < 0:
                 qty = -units[j]
             notional = qty * fp
@@ -117,10 +132,12 @@ def simulate(closes: pd.DataFrame, targets: pd.DataFrame, changed: pd.DataFrame,
             cash -= notional + fee
             units[j] += qty
             costs += fee
-            fills.append((idx[i] + bar_len, assets[j], notional, p[j], fee, fp))
-        equity = cash + units @ p
+            fills.append((idx[i] + bar_len, assets[j], notional, pj, fee, fp))
+        equity = cash
+        for k in rng_a:
+            equity += units[k] * p[k]
         eq_out[i] = equity
-        w_out[i] = units * p / equity
+        w_out[i] = [units[k] * p[k] / equity for k in rng_a]
     close_idx = idx + bar_len
     return SimResult(
         equity=pd.Series(eq_out, index=close_idx, name="equity"),

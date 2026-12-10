@@ -114,9 +114,10 @@ def save_hourly(df: pd.DataFrame, path: Path) -> None:
 
 
 def load_hourly(path: Path) -> pd.DataFrame:
-    df = pd.read_csv(path, parse_dates=["ts"], index_col="ts")
-    df.index = pd.DatetimeIndex(df.index, tz="UTC") if df.index.tz is None else df.index
-    return df[COLS].astype(float)
+    df = pd.read_csv(path)
+    # An explicit format is ~2x faster than letting pandas infer it.
+    df["ts"] = pd.to_datetime(df["ts"], format="%Y-%m-%d %H:%M:%S%z", utc=True)
+    return df.set_index("ts")[COLS].astype(float)
 
 
 def file_sha256(path: Path) -> str:

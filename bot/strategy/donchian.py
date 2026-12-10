@@ -46,17 +46,36 @@ def rolling_hi_lo(closes: pd.Series, n: int) -> tuple[np.ndarray, np.ndarray]:
 
 
 def run_submodel(closes: pd.Series, n: int) -> pd.DataFrame:
-    """Run one sub-model over a whole series. Returns per-bar long (bool), stop, changed."""
+    """Run one sub-model over a whole series. Returns per-bar long (bool), stop, changed.
+
+    This is `step` inlined on plain Python floats (~5x faster than calling it per bar).
+    tests/test_strategy.py::test_step_matches_run_submodel proves the two agree bar for bar."""
     hi, lo = rolling_hi_lo(closes, n)
-    c = closes.to_numpy(dtype=float)
-    long_ = np.zeros(len(c), dtype=bool)
-    stop = np.full(len(c), np.nan)
-    changed = np.zeros(len(c), dtype=bool)
-    st = SubState()
-    for i in range(len(c)):
-        st, ch = step(st, c[i], hi[i], lo[i])
-        long_[i], stop[i], changed[i] = st.long, st.stop, ch
-    return pd.DataFrame({"long": long_, "stop": stop, "changed": changed}, index=closes.index)
+    c = closes.to_numpy(dtype=float).tolist()
+    hi_l, lo_l = hi.tolist(), lo.tolist()
+    N = len(c)
+    long_ = [False] * N
+    stop = [math.nan] * N
+    changed = [False] * N
+    is_long, s = False, math.nan
+    for i in range(N):
+        h, l = hi_l[i], lo_l[i]
+        if h != h or l != l:          # NaN: not enough history yet
+            long_[i], stop[i] = is_long, s
+            continue
+        mid = (h + l) * 0.5
+        x = c[i]
+        if not is_long:
+            if x >= h:
+                is_long, s, changed[i] = True, mid, True
+        else:
+            if mid > s:
+                s = mid
+            if x <= s:
+                is_long, s, changed[i] = False, math.nan, True
+        long_[i], stop[i] = is_long, s
+    return pd.DataFrame({"long": np.array(long_, dtype=bool), "stop": np.array(stop, dtype=float),
+                         "changed": np.array(changed, dtype=bool)}, index=closes.index)
 
 
 def trades_from_states(closes: pd.Series, long_: pd.Series) -> pd.DataFrame:

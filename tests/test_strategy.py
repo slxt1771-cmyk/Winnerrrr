@@ -75,14 +75,15 @@ def test_entry_exit_rules_small_example():
 def test_step_matches_run_submodel(hourly):
     """Parity: incremental live-style stepping == whole-series backtest path."""
     d = aggregate(hourly, "1D")["close"]
-    n = 30
-    sm = donchian.run_submodel(d, n)
-    st = donchian.SubState()
-    for i in range(len(d)):
-        w = d.iloc[max(0, i - n + 1): i + 1]
-        hi, lo = (w.max(), w.min()) if len(w) == n else (math.nan, math.nan)
-        st, ch = donchian.step(st, d.iloc[i], hi, lo)
-        assert st.long == sm["long"].iloc[i] and ch == sm["changed"].iloc[i]
+    for n in (5, 30, 90):
+        sm = donchian.run_submodel(d, n)
+        st = donchian.SubState()
+        for i in range(len(d)):
+            w = d.iloc[max(0, i - n + 1): i + 1]
+            hi, lo = (w.max(), w.min()) if len(w) == n else (math.nan, math.nan)
+            st, ch = donchian.step(st, d.iloc[i], hi, lo)
+            assert st.long == sm["long"].iloc[i] and ch == sm["changed"].iloc[i]
+            assert (math.isnan(st.stop) and math.isnan(sm["stop"].iloc[i])) or st.stop == sm["stop"].iloc[i]
 
 
 def test_sizing_caps_and_bad_vol():
