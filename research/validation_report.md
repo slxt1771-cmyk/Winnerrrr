@@ -9,9 +9,11 @@
 | Drawdown | −16% worst (buy-and-hold −88%). 2018: +2% vs −76%; 2022: −5% vs −67% |
 | Return vs buy-and-hold | Much lower (23% vs 66% CAGR). It captures ~10–35% of bull years |
 | Robust to costs, ±20% parameters, 1h fill delay, real order-book costs? | Yes: Sharpe moves by ≤ 0.1 in every test |
-| Did any of the 7 alternatives beat it? | No (C1, C2, D1, D2, 4h, the sleeve; the C3 benchmark ties it on recent Sharpe but with 2.5× the drawdown) |
+| Did any of the 8 alternatives beat it? | No (C1, C2, D1, D2, E1, 4h, the sleeve; the C3 benchmark ties it on recent Sharpe but with 2.5× the drawdown). A 756-config landscape sweep puts v1.0 at the 82nd percentile, and every config there is profitable. |
 | DSR at N = 9 variants | 0.997 |
 | Capacity | ~$1M before market volume limits fills |
+| What live looks like when it's normal | Flat 23% of the time; up to 14 losing trades in a row; once spent 937 days below a previous high (see "what normal looks like") |
+| Open owner decisions | **D-017:** the 6-month "Sharpe < 0" stop fires by chance 20–32% of the time even if the edge is real. Decide before going live. **D-001:** halt still allows exits. |
 | Biggest open risks | Unmeasured live costs (spread logger + paper fills), the min order size, the short effective sample (~3–4 crypto cycles), the contaminated holdout |
 
 Details follow, in the order they were produced.
