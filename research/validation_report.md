@@ -10,7 +10,7 @@
 | Return vs buy-and-hold | Much lower (23% vs 66% CAGR). It captures ~10–35% of bull years |
 | Robust to costs, ±20% parameters, 1h fill delay, real order-book costs? | Yes: Sharpe moves by ≤ 0.1 in every test |
 | Did any of the 7 alternatives beat it? | No (C1, C2, D1, D2, 4h, the sleeve; the C3 benchmark ties it on recent Sharpe but with 2.5× the drawdown) |
-| DSR at N = 8 variants | 0.998 |
+| DSR at N = 9 variants | 0.997 |
 | Capacity | ~$1M before market volume limits fills |
 | Biggest open risks | Unmeasured live costs (spread logger + paper fills), the min order size, the short effective sample (~3–4 crypto cycles), the contaminated holdout |
 
@@ -206,6 +206,6 @@ Pre-registered in `research/prereg/candidates_batch3.md` before any code existed
 | | Calibration Sharpe 1× | WF Sharpe 1× | WF Sharpe 2× | Pre-holdout CAGR | Max DD | DSR (N=9) | Corr. with v1.0 |
 |---|---|---|---|---|---|---|---|
 | E1 | 1.93 | 1.06 | 0.93 | 24.5% | −18.0% | 0.995 | 0.97 |
-| v1.0 | — | — | 0.95 | 23% | −16% | 0.998 (N=8) | 1 |
+| v1.0 | — | — | 0.95 | 23% | −16% | 0.997 (N=9) | 1 |
 
 B1–B3 pass; **B4 fails** (−0.02 vs the required +0.20). The prediction stated in advance held: high correlation and no gain. Blending in other trend definitions adds turnover (169 sub-model trades/yr) without improving risk-adjusted return. **v1.0 unchanged.** That makes six pre-registered alternatives tested (C1, C2, D1, D2, E1, plus the sleeve), and none beats v1.0 by a meaningful margin. The variations that look sensible have now been checked; further candidates would mostly add N.
