@@ -11,6 +11,7 @@ Nothing auto-resumes.
 from __future__ import annotations
 
 import os
+import re
 
 from collections import deque
 from dataclasses import dataclass
@@ -30,6 +31,7 @@ MAX_PRICE_DEVIATION = 0.01
 RECON_REL_TOL = 0.003        # covers Alpaca's fee-in-coin (<= 0.25%) + rounding
 HALT_ALLOWS_EXITS = True     # D-001
 MAX_CLOCK_SKEW_S = 30.0      # D-019: local clock vs exchange server time
+HALT_REMIND_EVERY = timedelta(hours=6)   # repeat alert for a persisting halt condition
 
 
 @dataclass(frozen=True)
@@ -48,6 +50,7 @@ class RiskManager:
         # of a rejection storm must not reset the count (systemd restarts the bot automatically).
         self._rej_file = self.halt_file.with_name(self.halt_file.name + ".rejections")
         self._rejections: deque[datetime] = deque(self._load_rejections())
+        self._halt_alerted: dict[str, datetime] = {}   # reason kind -> last alert time
 
     # -- halt flag
     @property
@@ -55,11 +58,25 @@ class RiskManager:
         return self.halt_file.exists()
 
     def halt(self, reason: str) -> None:
+        """Write the halt flag (first reason wins) and alert. While already halted, the same kind
+        of condition re-fires every watchdog pass (10 min); it is re-alerted only every
+        HALT_REMIND_EVERY so the owner is not trained to mute urgent pushes. A different kind of
+        reason (e.g. a mismatch on top of a drawdown) is new information and alerts at once."""
+        now = self.clock()
+        kind = re.sub(r"[-+]?[\d.,:%]+", "#", reason)    # drop the numbers that change every pass
         if not self.halted:
             self.halt_file.parent.mkdir(parents=True, exist_ok=True)
-            self.halt_file.write_text(f"{self.clock().isoformat()} {reason}\n"
+            self.halt_file.write_text(f"{now.isoformat()} {reason}\n"
                                       "Remove this file and restart the bot to resume.\n")
-        self.alert("critical", f"HALT: {reason}")
+            self._halt_alerted = {kind: now}
+            self.alert("critical", f"HALT: {reason}")
+            return
+        last = self._halt_alerted.get(kind)
+        if last is not None and now - last < HALT_REMIND_EVERY:
+            return
+        self._halt_alerted[kind] = now
+        since = self.halt_file.read_text().split(" ", 1)[0] if self.halt_file.exists() else "?"
+        self.alert("critical", f"STILL HALTED (since {since}): {reason}")
 
     # -- kill-switch checks (each returns True if it halted)
     def check_equity(self, equity: float, peak: float, start_of_day: float) -> bool:

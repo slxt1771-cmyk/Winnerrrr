@@ -750,3 +750,17 @@ def test_open_reader_does_not_block_bot_writes_and_backup_sees_wal(tmp_path):
     dst = sqlite3.connect(tmp_path / "copy.sqlite")
     sqlite3.connect(tmp_path / "b.sqlite").backup(dst)
     assert dst.execute("SELECT COUNT(*) FROM fills").fetchone()[0] == 1
+
+
+def test_persisting_halt_condition_does_not_storm_alerts(tmp_path):
+    clock = Clock(datetime(2026, 3, 1, tzinfo=UTC))
+    sent = []
+    r = RiskManager(tmp_path / "b.HALT", alert=lambda lvl, msg: sent.append(msg), clock=clock)
+    for _ in range(6 * 12):                              # 12 h of 10-minute watchdog passes
+        assert r.check_equity(700.0 + len(sent), 1000.0, 1000.0)   # numbers vary each pass
+        clock.sleep(600)
+    assert len(sent) == 2 and sent[0].startswith("HALT: drawdown")
+    assert sent[1].startswith("STILL HALTED (since 2026-03-01T00:00:00+00:00): drawdown")
+    r.check_reconciliation({"BTC/USD": 1.0}, {"BTC/USD": 2.0})   # a new kind of problem: at once
+    assert len(sent) == 3 and "state mismatch" in sent[2]
+    assert "drawdown" in r.halt_file.read_text()                  # first reason stays on file
