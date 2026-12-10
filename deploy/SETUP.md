@@ -7,7 +7,7 @@ Manual steps:
 1. `sudo useradd -m trendbot && sudo mkdir -p /opt/Winnerrrr && sudo chown trendbot /opt/Winnerrrr`
 2. As trendbot: `git clone <repo> /opt/Winnerrrr && cd /opt/Winnerrrr && git checkout claude/new-session-vlqxkb`
 3. `python3 -m venv .venv && .venv/bin/pip install -c constraints.txt -e '.[dev,live]'` (installs the exact versions the validation ran on)
-4. `cp .env.example .env`, then fill in the **paper** keys. Optionally add `ALERT_NTFY_TOPIC` (install the ntfy app and subscribe to the same topic) and `HEARTBEAT_URL` (a healthchecks.io check with a 15-minute grace period).
+4. `cp .env.example .env`, then fill in the **paper** keys. Optionally add `ALERT_NTFY_TOPIC` (install the ntfy app and subscribe to the same topic), `HEARTBEAT_URL` (a healthchecks.io check with a 15-minute grace period, for the trading runner) and `SPREADS_HEARTBEAT_URL` (a *second, separate* check for the spread logger; never reuse the runner's, or a live logger hides a dead runner).
 5. `.venv/bin/python -m pytest -q`: everything must pass.
 6. `.venv/bin/python -m scripts.fetch_data`: downloads ~11 years of hourly history (~20 min).
 7. `.venv/bin/python -m scripts.check_alpaca`: the Phase 0 exit check. Paste its output into DECISIONS.md.

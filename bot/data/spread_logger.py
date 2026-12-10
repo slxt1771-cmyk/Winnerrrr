@@ -18,6 +18,7 @@ import argparse
 import json
 import logging
 import math
+import os
 import sqlite3
 import time
 from pathlib import Path
@@ -125,12 +126,16 @@ def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     con = _connect(Path(args.db))
     from bot.monitor.alerts import Alerter
-    alert = Alerter("spreads", heartbeat_file=Path(args.db).with_name("heartbeat_spreads"))
+    # Its own dead-man check, never HEARTBEAT_URL: if both processes pinged one check, a live
+    # logger would hide a dead trading runner.
+    alert = Alerter("spreads", heartbeat_url=os.environ.get("SPREADS_HEARTBEAT_URL", ""),
+                    heartbeat_file=Path(args.db).with_name("heartbeat_spreads"))
     failing = 0
     while True:
         try:
             n = take_snapshot(con)
             log.info("logged %d books", n)
+            alert.beat_if_due()          # only after a successful snapshot
             if failing >= FAIL_ALERT_AFTER:
                 alert("info", f"spread logger recovered after {failing} failed minutes")
             failing = 0
